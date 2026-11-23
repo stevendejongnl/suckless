@@ -667,6 +667,8 @@ panicinit(void)
 	panicoops = 1;
 	panicclock = 2871000000L + (long)rnd(1000000) * 1000;
 	panicbsod = rnd(3) == 0; /* one start in three is a Windows bluescreen */
+	if (getenv("SLOCK_PANIC_KIND") && !strcmp(getenv("SLOCK_PANIC_KIND"), "bsod"))
+		panicbsod = 1; /* $SLOCK_PANIC_KIND=bsod forces it */
 	if (panicbsod) {
 		bsodpct = 0;
 		bsodstop = (int)rnd(LEN(bsodstops));
@@ -873,38 +875,219 @@ bsodtext(Display *dpy, struct lock *lock, XftFont *font, int x, int y, const cha
 	                  (const FcChar8 *)str, strlen(str));
 }
 
-/* the fake QR code: three finder patterns and random modules from the seed */
+/* QR codes the bluescreen can show; bit x of a row is the module in column x.
+ * Made with `qrencode -v 3 -l L -m 0 <url>`. Targets, in order:
+ *   https://youtu.be/dQw4w9WgXcQ
+ *   https://pointerpointer.com
+ *   https://theuselessweb.com
+ *   https://cat-bounce.com
+ *   https://hackertyper.net
+ *   https://www.zombo.com */
+static const unsigned int bsodqrrows[6][29] = {
+	{ /* https://youtu.be/dQw4w9WgXcQ */
+		0x1FDB327Fu,
+		0x105BDC41u,
+		0x1749775Du,
+		0x175EEE5Du,
+		0x1748445Du,
+		0x104C2241u,
+		0x1FD5557Fu,
+		0x001F7700u,
+		0x0462CDF7u,
+		0x1242CD98u,
+		0x1D62236Eu,
+		0x08168908u,
+		0x1AC1115Au,
+		0x1275BA8Au,
+		0x1BA5DE53u,
+		0x0A6B76BEu,
+		0x1AE2CA5Au,
+		0x167ACF92u,
+		0x18D62055u,
+		0x0B7E8D02u,
+		0x01F111F5u,
+		0x1D1FBB00u,
+		0x1B5DDD7Fu,
+		0x0B177341u,
+		0x09F4CF5Du,
+		0x0590C85Du,
+		0x138A215Du,
+		0x08188F41u,
+		0x1A71157Fu,
+	},
+	{ /* https://pointerpointer.com */
+		0x1FCEF47Fu,
+		0x1043E541u,
+		0x174CB05Du,
+		0x1752D75Du,
+		0x175D825Du,
+		0x10561B41u,
+		0x1FD5557Fu,
+		0x00114E00u,
+		0x0AA30BDFu,
+		0x11DEF4A8u,
+		0x0003E4ECu,
+		0x0AB0B00Eu,
+		0x0612D64Bu,
+		0x11FF8190u,
+		0x07801D63u,
+		0x08194B99u,
+		0x060D0DC0u,
+		0x15DEF53Bu,
+		0x04B3E275u,
+		0x08E6B23Du,
+		0x1DF8D0F5u,
+		0x1F158100u,
+		0x075C1D7Fu,
+		0x19194841u,
+		0x1DF50F5Du,
+		0x061AF35Du,
+		0x0FDBE55Du,
+		0x0B36B141u,
+		0x0728D77Fu,
+	},
+	{ /* https://theuselessweb.com */
+		0x1FC6EF7Fu,
+		0x105EF841u,
+		0x17506A5Du,
+		0x175ACC5Du,
+		0x175CBC5Du,
+		0x10406A41u,
+		0x1FD5557Fu,
+		0x00105300u,
+		0x104BF25Bu,
+		0x0DAE4408u,
+		0x052252F3u,
+		0x1332C023u,
+		0x105E6646u,
+		0x1FC61789u,
+		0x15DAC2C8u,
+		0x15EF751Au,
+		0x02829C65u,
+		0x0D1E0D0Du,
+		0x138F77D7u,
+		0x0611AF37u,
+		0x0FFC2FDBu,
+		0x031B3300u,
+		0x0359AC7Fu,
+		0x191D3E41u,
+		0x0BFBBB5Du,
+		0x0825615Du,
+		0x1DAD3E5Du,
+		0x17688B41u,
+		0x031F457Fu,
+	},
+	{ /* https://cat-bounce.com */
+		0x1FD7327Fu,
+		0x105DDC41u,
+		0x1747775Du,
+		0x1746EE5Du,
+		0x174C445Du,
+		0x105A2241u,
+		0x1FD5557Fu,
+		0x00177700u,
+		0x047CCDF7u,
+		0x1274CD1Fu,
+		0x1DC223F2u,
+		0x0960892Cu,
+		0x1A7111C4u,
+		0x12F3B8A3u,
+		0x1B35DC7Fu,
+		0x0A577319u,
+		0x1AFCCCD4u,
+		0x1644CF8Eu,
+		0x19E224D9u,
+		0x0A988E16u,
+		0x01F114DDu,
+		0x1D1BB900u,
+		0x1B5DDF7Fu,
+		0x1B177341u,
+		0x19F4CF5Du,
+		0x0594CE5Du,
+		0x1392255Du,
+		0x09588D41u,
+		0x1919177Fu,
+	},
+	{ /* https://hackertyper.net */
+		0x1FC2EF7Fu,
+		0x10548941u,
+		0x174E225Du,
+		0x1741985Du,
+		0x1745995Du,
+		0x10477741u,
+		0x1FD5557Fu,
+		0x001A2300u,
+		0x19F3BB67u,
+		0x18D911B1u,
+		0x165F77EDu,
+		0x033DDCA9u,
+		0x10D6674Fu,
+		0x18EE6583u,
+		0x10788F65u,
+		0x004A23BAu,
+		0x10CBBEE6u,
+		0x1CF91480u,
+		0x134F757Bu,
+		0x0015D9BCu,
+		0x0BFE63F3u,
+		0x17166700u,
+		0x11508A7Fu,
+		0x191A2541u,
+		0x13FBB85Du,
+		0x0F21105Du,
+		0x191F755Du,
+		0x025DD941u,
+		0x12D6637Fu,
+	},
+	{ /* https://www.zombo.com */
+		0x1FCEEF7Fu,
+		0x10488941u,
+		0x1742225Du,
+		0x1749985Du,
+		0x1759995Du,
+		0x10577741u,
+		0x1FD5557Fu,
+		0x00122300u,
+		0x19F3BB67u,
+		0x18F91095u,
+		0x16AF7753u,
+		0x03DDDD28u,
+		0x10D6675Bu,
+		0x185E6620u,
+		0x1008887Cu,
+		0x00EA2488u,
+		0x105BB94Du,
+		0x1CD9121Cu,
+		0x121F7253u,
+		0x00BDDA04u,
+		0x0BF66467u,
+		0x17166500u,
+		0x11508C7Fu,
+		0x09122341u,
+		0x13FBBC5Du,
+		0x0FB9125Du,
+		0x1927775Du,
+		0x0395DF41u,
+		0x1136617Fu,
+	},
+};
+
+/* the real stop code screen is white with blue modules, and the code leads
+ * somewhere funnier than the text says */
 static void
 bsodqr(Display *dpy, struct lock *lock, int x, int y, int mod)
 {
 	enum { N = 29 };
-	unsigned int st = bsodseed ? bsodseed : 1;
-	int cx, cy, f;
-	unsigned long white = WhitePixel(dpy, lock->screen), black = BlackPixel(dpy, lock->screen);
-	static const int fx[3] = { 0, N - 7, 0 }, fy[3] = { 0, 0, N - 7 };
+	const unsigned int *rows = bsodqrrows[(bsodseed >> 8) % LEN(bsodqrrows)];
+	int cx, cy;
 
-	XSetForeground(dpy, lock->gc, white);
+	XSetForeground(dpy, lock->gc, WhitePixel(dpy, lock->screen));
 	XFillRectangle(dpy, lock->buf, lock->gc, x - mod * 2, y - mod * 2, (N + 4) * mod, (N + 4) * mod);
-	XSetForeground(dpy, lock->gc, black);
-	for (cy = 0; cy < N; cy++) {
-		for (cx = 0; cx < N; cx++) {
-			st = st * 1664525u + 1013904223u;
-			for (f = 0; f < 3; f++)
-				if (cx >= fx[f] - 1 && cx <= fx[f] + 7 && cy >= fy[f] - 1 && cy <= fy[f] + 7)
-					break;
-			if (f < 3 || !((st >> 16) & 1))
-				continue;
-			XFillRectangle(dpy, lock->buf, lock->gc, x + cx * mod, y + cy * mod, mod, mod);
-		}
-	}
-	for (f = 0; f < 3; f++) {
-		XSetForeground(dpy, lock->gc, black);
-		XFillRectangle(dpy, lock->buf, lock->gc, x + fx[f] * mod, y + fy[f] * mod, 7 * mod, 7 * mod);
-		XSetForeground(dpy, lock->gc, white);
-		XFillRectangle(dpy, lock->buf, lock->gc, x + (fx[f] + 1) * mod, y + (fy[f] + 1) * mod, 5 * mod, 5 * mod);
-		XSetForeground(dpy, lock->gc, black);
-		XFillRectangle(dpy, lock->buf, lock->gc, x + (fx[f] + 2) * mod, y + (fy[f] + 2) * mod, 3 * mod, 3 * mod);
-	}
+	XSetForeground(dpy, lock->gc, lock->bsodpixel);
+	for (cy = 0; cy < N; cy++)
+		for (cx = 0; cx < N; cx++)
+			if ((rows[cy] >> cx) & 1)
+				XFillRectangle(dpy, lock->buf, lock->gc, x + cx * mod, y + cy * mod, mod, mod);
 }
 
 /* the Windows bluescreen on one monitor */
