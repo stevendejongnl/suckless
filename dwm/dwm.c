@@ -1188,26 +1188,33 @@ drawbars(void)
 	updatenotches();
 }
 
-/* A small light notch on the bottom edge of the selected monitor, in the gap under the windows. It shows only
- * with more than one monitor, and it is raised every time so it stays above a fullscreen window. */
+/* A small green notch with a dark border on the bottom edge of the selected monitor, in the gap under the
+ * windows. It shows only with more than one monitor, and it is raised every time so it stays above a
+ * fullscreen window. */
 void
 updatenotches(void)
 {
+	static Clr fill, edge;
 	Monitor *m;
-	XSetWindowAttributes wa = { .override_redirect = True, .background_pixel = 0 };
+	XSetWindowAttributes wa = { .override_redirect = True, .background_pixel = 0, .border_pixel = 0 };
 	XClassHint ch = {"dwm-notch", "dwm-notch"};
-	const int nw = 160, nh = 3, edge = 1;
+	const int nw = 160, nh = 4, bw = 1;
 
+	if (!fill.pixel) {
+		drw_clr_create(drw, &fill, "#9be3b4");
+		drw_clr_create(drw, &edge, "#1c1d1f");
+	}
 	for (m = mons; m; m = m->next) {
 		if (!m->notchwin) {
-			wa.background_pixel = scheme[SchemeSel][ColBorder].pixel;
-			m->notchwin = XCreateWindow(dpy, root, m->mx, m->my + m->mh - nh - edge, nw, nh, 0,
+			wa.background_pixel = fill.pixel;
+			wa.border_pixel = edge.pixel;
+			m->notchwin = XCreateWindow(dpy, root, m->mx, m->my + m->mh - nh - 2 * bw, nw, nh, bw,
 					DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen),
-					CWOverrideRedirect|CWBackPixel, &wa);
+					CWOverrideRedirect|CWBackPixel|CWBorderPixel, &wa);
 			XSetClassHint(dpy, m->notchwin, &ch);
 		}
 		if (m == selmon && mons->next) {
-			XMoveResizeWindow(dpy, m->notchwin, m->mx + (m->mw - nw) / 2, m->my + m->mh - nh - edge, nw, nh);
+			XMoveResizeWindow(dpy, m->notchwin, m->mx + (m->mw - nw) / 2 - bw, m->my + m->mh - nh - 2 * bw, nw, nh);
 			XMapRaised(dpy, m->notchwin);
 		} else
 			XUnmapWindow(dpy, m->notchwin);
