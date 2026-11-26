@@ -164,6 +164,7 @@ struct Monitor {
 	Client *stack;
 	Monitor *next;
 	Window barwin;
+	Window notchwin;      /* the marker at the bottom edge of the selected monitor */
 	const Layout *lt[2];
 	Pertag *pertag;
 };
@@ -214,6 +215,7 @@ static void detachstack(Client *c);
 static Monitor *dirtomon(int dir);
 static void drawbar(Monitor *m);
 static void drawbars(void);
+static void updatenotches(void);
 static void enternotify(XEvent *e);
 static void expose(XEvent *e);
 static void motionnotify(XEvent *e);
@@ -715,6 +717,8 @@ cleanupmon(Monitor *mon)
 	}
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
+	if (mon->notchwin)
+		XDestroyWindow(dpy, mon->notchwin);
 	free(mon);
 }
 
@@ -1181,6 +1185,33 @@ drawbars(void)
 
 	for (m = mons; m; m = m->next)
 		drawbar(m);
+	updatenotches();
+}
+
+/* A small light notch on the bottom edge of the selected monitor, in the gap under the windows. It shows only
+ * with more than one monitor, and it is raised every time so it stays above a fullscreen window. */
+void
+updatenotches(void)
+{
+	Monitor *m;
+	XSetWindowAttributes wa = { .override_redirect = True, .background_pixel = 0 };
+	XClassHint ch = {"dwm-notch", "dwm-notch"};
+	const int nw = 160, nh = 3, edge = 1;
+
+	for (m = mons; m; m = m->next) {
+		if (!m->notchwin) {
+			wa.background_pixel = scheme[SchemeSel][ColBorder].pixel;
+			m->notchwin = XCreateWindow(dpy, root, m->mx, m->my + m->mh - nh - edge, nw, nh, 0,
+					DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen),
+					CWOverrideRedirect|CWBackPixel, &wa);
+			XSetClassHint(dpy, m->notchwin, &ch);
+		}
+		if (m == selmon && mons->next) {
+			XMoveResizeWindow(dpy, m->notchwin, m->mx + (m->mw - nw) / 2, m->my + m->mh - nh - edge, nw, nh);
+			XMapRaised(dpy, m->notchwin);
+		} else
+			XUnmapWindow(dpy, m->notchwin);
+	}
 }
 
 /* the monitor and tags under the pointer become the active ones */
