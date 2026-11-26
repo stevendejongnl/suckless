@@ -3298,7 +3298,7 @@ updatestatus(void)
 		statusw += TEXTW(text) - lrpad + 2;
 	}
 	updatesharedtagplaying();
-	drawbar(selmon);
+	drawbars(); /* every monitor shows the status, not only the selected one */
 	updatesystray();
 }
 
