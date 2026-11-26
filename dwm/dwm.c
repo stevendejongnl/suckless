@@ -1199,7 +1199,7 @@ notchshape(Drawable d, GC gc, int x, int y, int w, int h, int r)
 	XFillArc(dpy, d, gc, x + w - 2 * r - 1, y, 2 * r, 2 * r, 0, 360 * 64);
 }
 
-/* A small notch on the bottom edge of the selected monitor: a green tab with a dark outline and rounded top
+/* A small notch on the bottom edge of the selected monitor: a green tab with rounded top
  * corners, high enough to overlap the bottom of the windows. picom gives it a shadow (class dwm-notch). It
  * shows only with more than one monitor, and it is raised every time so it stays above a fullscreen window. */
 void
@@ -1209,7 +1209,7 @@ updatenotches(void)
 	Monitor *m;
 	XSetWindowAttributes wa = { .override_redirect = True, .background_pixel = 0 };
 	XClassHint ch = {"dwm-notch", "dwm-notch"};
-	const int nw = 160, nh = 8, outline = 1, radius = 5;
+	const int nw = 160, nh = 9, outline = 0, radius = 5;
 
 	if (!fill.pixel) {
 		drw_clr_create(drw, &fill, "#9be3b4");
