@@ -164,6 +164,7 @@ struct Monitor {
 	Client *stack;
 	Monitor *next;
 	Window barwin;
+	Window notchwin;      /* the marker at the bottom edge of the selected monitor */
 	const Layout *lt[2];
 	Pertag *pertag;
 };
@@ -214,6 +215,7 @@ static void detachstack(Client *c);
 static Monitor *dirtomon(int dir);
 static void drawbar(Monitor *m);
 static void drawbars(void);
+static void updatenotches(void);
 static void enternotify(XEvent *e);
 static void expose(XEvent *e);
 static void motionnotify(XEvent *e);
@@ -715,6 +717,8 @@ cleanupmon(Monitor *mon)
 	}
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
+	if (mon->notchwin)
+		XDestroyWindow(dpy, mon->notchwin);
 	free(mon);
 }
 
@@ -999,19 +1003,6 @@ dirtomon(int dir)
 	return m;
 }
 
-/* the colours of the underline that marks the selected monitor */
-static Clr *
-activeline(void)
-{
-	static Clr c[2];
-
-	if (!c[0].pixel) {
-		drw_clr_create(drw, &c[0], "#9be3b4");
-		drw_clr_create(drw, &c[1], "#9be3b4");
-	}
-	return c;
-}
-
 void
 drawbar(Monitor *m)
 {
@@ -1182,14 +1173,8 @@ drawbar(Monitor *m)
 		drw_rect(drw, x, 0, m->ww - tw - stw - x, bh, 1, 1);
 	}
 	/* the 1px line under the bar */
-	if (m == selmon && mons->next) {
-		/* with more than one monitor the bar of the selected one has a green underline */
-		drw_setscheme(drw, activeline());
-		drw_rect(drw, 0, bh - 2, m->ww, 2, 1, 1);
-	} else {
-		drw_setscheme(drw, scheme[SchemeStatusBadgeOff]);
-		drw_rect(drw, 0, bh - 1, m->ww, 1, 1, 1);
-	}
+	drw_setscheme(drw, scheme[SchemeStatusBadgeOff]);
+	drw_rect(drw, 0, bh - 1, m->ww, 1, 1, 1);
 	drw_map(drw, m->barwin, 0, 0, m->ww - stw, bh);
 }
 
@@ -1200,6 +1185,40 @@ drawbars(void)
 
 	for (m = mons; m; m = m->next)
 		drawbar(m);
+	updatenotches();
+}
+
+/* A small green notch with a dark border on the bottom edge of the selected monitor, in the gap under the
+ * windows. It shows only with more than one monitor, and it is raised every time so it stays above a
+ * fullscreen window. */
+void
+updatenotches(void)
+{
+	static Clr fill, edge;
+	Monitor *m;
+	XSetWindowAttributes wa = { .override_redirect = True, .background_pixel = 0, .border_pixel = 0 };
+	XClassHint ch = {"dwm-notch", "dwm-notch"};
+	const int nw = 160, nh = 4, bw = 1;
+
+	if (!fill.pixel) {
+		drw_clr_create(drw, &fill, "#9be3b4");
+		drw_clr_create(drw, &edge, "#1c1d1f");
+	}
+	for (m = mons; m; m = m->next) {
+		if (!m->notchwin) {
+			wa.background_pixel = fill.pixel;
+			wa.border_pixel = edge.pixel;
+			m->notchwin = XCreateWindow(dpy, root, m->mx, m->my + m->mh - nh - 2 * bw, nw, nh, bw,
+					DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen),
+					CWOverrideRedirect|CWBackPixel|CWBorderPixel, &wa);
+			XSetClassHint(dpy, m->notchwin, &ch);
+		}
+		if (m == selmon && mons->next) {
+			XMoveResizeWindow(dpy, m->notchwin, m->mx + (m->mw - nw) / 2 - bw, m->my + m->mh - nh - 2 * bw, nw, nh);
+			XMapRaised(dpy, m->notchwin);
+		} else
+			XUnmapWindow(dpy, m->notchwin);
+	}
 }
 
 /* the monitor and tags under the pointer become the active ones */
@@ -3462,12 +3481,7 @@ updatesystray(void)
 	XSetForeground(dpy, drw->gc, scheme[SchemeNorm][ColBg].pixel);
 	XFillRectangle(dpy, systray->win, drw->gc, 0, 0, w, bh);
 	XSetForeground(dpy, drw->gc, scheme[SchemeStatusBadgeOff][ColBg].pixel);
-	if (mons->next)
-		XSetForeground(dpy, drw->gc, activeline()[ColBg].pixel);
-	if (mons->next)
-		XFillRectangle(dpy, systray->win, drw->gc, 0, bh - 2, w, 2);
-	else
-		XFillRectangle(dpy, systray->win, drw->gc, 0, bh - 1, w, 1);
+	XFillRectangle(dpy, systray->win, drw->gc, 0, bh - 1, w, 1);
 	XSync(dpy, False);
 }
 
