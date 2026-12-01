@@ -32,6 +32,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <X11/Xatom.h>
@@ -288,6 +289,8 @@ static void sigterm(int unused);
 static void spawn(const Arg *arg);
 static Client *swallowingclient(Window w);
 static Monitor *systraytomon(Monitor *m);
+static long long traynow(void);
+static void traysnapshot(void);
 static void tag(const Arg *arg);
 static void tagandview(const Arg *arg);
 static void tagmon(const Arg *arg);
@@ -336,6 +339,11 @@ static pid_t winpid(Window w);
 
 /* variables */
 static Systray *systray = NULL;
+/* X allows one system tray per screen, so the other monitors show a picture of it */
+static Monitor *traymon = NULL;  /* the monitor the tray is on now */
+static long long traymoved = 0;  /* when it got there, in ms */
+static Pixmap traysnap = None;
+static int traysnapw = 0;
 static const char autostartblocksh[] = "autostart_blocking.sh";
 static const char autostartsh[] = "autostart.sh";
 static const char broken[] = "broken";
@@ -718,6 +726,8 @@ cleanupmon(Monitor *mon)
 	}
 	XUnmapWindow(dpy, mon->barwin);
 	XDestroyWindow(dpy, mon->barwin);
+	if (mon == traymon)
+		traymon = NULL;
 	if (mon->notchwin)
 		XDestroyWindow(dpy, mon->notchwin);
 	free(mon);
@@ -1017,7 +1027,8 @@ drawbar(Monitor *m)
 	if (!m->showbar)
 		return;
 
-	if(showsystray && m == systraytomon(m) && !systrayonleft)
+	if(showsystray && !systrayonleft
+	&& (m == systraytomon(m) || (traysnapw && !systraypinning)))
 		stw = getsystraywidth();
 
 	/* draw status first so it can be overdrawn by tags later */
@@ -1176,6 +1187,16 @@ drawbar(Monitor *m)
 	/* the 1px line under the bar */
 	drw_setscheme(drw, scheme[SchemeStatusBadgeOff]);
 	drw_rect(drw, 0, bh - 1, m->ww, 1, 1, 1);
+	if (stw && m != systraytomon(m)) {
+		/* paint the picture of the tray where the live tray appears on this monitor */
+		drw_setscheme(drw, scheme[SchemeNorm]);
+		drw_rect(drw, m->ww - stw, 0, stw, bh - 1, 1, 1);
+		drw_setscheme(drw, scheme[SchemeStatusBadgeOff]);
+		drw_rect(drw, m->ww - stw, bh - 1, stw, 1, 1, 1);
+		XCopyArea(dpy, traysnap, drw->drawable, drw->gc, MAX(0, traysnapw - stw), 0,
+			MIN(traysnapw, stw), bh, m->ww - MIN(traysnapw, stw), 0);
+		stw = 0;
+	}
 	drw_map(drw, m->barwin, 0, 0, m->ww - stw, bh);
 }
 
@@ -1184,6 +1205,9 @@ drawbars(void)
 {
 	Monitor *m;
 
+	/* move the tray first, so the monitor it leaves gets a fresh picture of it */
+	if (showsystray && systray && systraytomon(NULL) != traymon)
+		updatesystray();
 	for (m = mons; m; m = m->next)
 		drawbar(m);
 	updatenotches();
@@ -3367,6 +3391,7 @@ updatestatus(void)
 		statusw += TEXTW(text) - lrpad + 2;
 	}
 	updatesharedtagplaying();
+	traysnapshot(); /* before the redraw, while the screen shows the last complete tray */
 	drawbars(); /* every monitor shows the status, not only the selected one */
 	updatesystray();
 }
@@ -3456,6 +3481,8 @@ updatesystray(void)
 
 	if (!showsystray)
 		return;
+	if (m != traymon)
+		traysnapshot();
 	if (systrayonleft)
 		x -= sw + lrpad / 2;
 	if (!systray) {
@@ -3508,11 +3535,73 @@ updatesystray(void)
 	XConfigureWindow(dpy, systray->win, CWX|CWY|CWWidth|CWHeight|CWSibling|CWStackMode, &wc);
 	XMapWindow(dpy, systray->win);
 	XMapSubwindows(dpy, systray->win);
+	if (m != traymon) {
+		traymon = m;
+		traymoved = traynow();
+	}
 	/* redraw background */
 	XSetForeground(dpy, drw->gc, scheme[SchemeNorm][ColBg].pixel);
 	XFillRectangle(dpy, systray->win, drw->gc, 0, 0, w, bh);
 	XSetForeground(dpy, drw->gc, scheme[SchemeStatusBadgeOff][ColBg].pixel);
 	XFillRectangle(dpy, systray->win, drw->gc, 0, bh - 1, w, 1);
+	XSync(dpy, False);
+}
+
+long long
+traynow(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+}
+
+/* Copy the tray from the screen. Keep the old picture when the screen does not show
+ * the complete tray: just after a move, or when another window covers it. */
+void
+traysnapshot(void)
+{
+	XWindowAttributes ta, wa;
+	XGCValues gcv = { .subwindow_mode = IncludeInferiors, .graphics_exposures = False };
+	Window r, p, *wins = NULL;
+	unsigned int i, n;
+	int found = 0, covered = 0;
+	GC gc;
+
+	if (!showsystray || systrayonleft || systraypinning || !systray || !traymon)
+		return;
+	if (!systray->icons) {
+		traysnapw = 0;
+		return;
+	}
+	if (!traymon->showbar || traynow() - traymoved < 300)
+		return;
+	XGrabServer(dpy); /* no window can move or disappear during the check and the copy */
+	if (XGetWindowAttributes(dpy, systray->win, &ta) && ta.map_state == IsViewable
+	&& XQueryTree(dpy, root, &r, &p, &wins, &n)) {
+		/* the list is in stacking order, so the windows after the tray are above it */
+		for (i = 0; i < n && !covered; i++) {
+			if (wins[i] == systray->win) {
+				found = 1;
+			} else if (found && XGetWindowAttributes(dpy, wins[i], &wa)
+			&& wa.map_state == IsViewable && wa.class != InputOnly) {
+				covered = wa.x < ta.x + ta.width && wa.x + wa.width + 2 * wa.border_width > ta.x
+					&& wa.y < ta.y + ta.height && wa.y + wa.height + 2 * wa.border_width > ta.y;
+			}
+		}
+		if (wins)
+			XFree(wins);
+		if (found && !covered) {
+			if (traysnap)
+				XFreePixmap(dpy, traysnap);
+			traysnap = XCreatePixmap(dpy, root, ta.width, bh, DefaultDepth(dpy, screen));
+			gc = XCreateGC(dpy, root, GCSubwindowMode|GCGraphicsExposures, &gcv);
+			XCopyArea(dpy, root, traysnap, gc, ta.x, ta.y, ta.width, bh, 0, 0);
+			XFreeGC(dpy, gc);
+			traysnapw = ta.width;
+		}
+	}
+	XUngrabServer(dpy);
 	XSync(dpy, False);
 }
 
