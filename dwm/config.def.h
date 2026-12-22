@@ -194,6 +194,8 @@ static const Layout layouts[] = {
 static char dmenumon[2] = "0"; /* component of dmenucmd, manipulated in spawn() */
 static const char *dmenucmd[] = { "dmenu_run", "-m", dmenumon, "-fn", dmenufont, "-nb", col_gray1, "-nf", col_gray3, "-sb", col_cyan, "-sf", col_dark, NULL };
 static const char *termcmd[]  = { "/home/stevendejong/.local/bin/herdr-app", NULL };
+/* Mod+Enter goes to a window of this class before it starts termcmd */
+static const char *termclass = "herdr-app";
 static const char *termtwocmd[]	 = { "alacritty", "-e", "tmux", NULL };
 static const char *scratchpadcmd[] = {
 	"alacritty", "--class", scratchpadname,
@@ -228,7 +230,7 @@ static const Key keys[] = {
 	// Switch windows with rofi
 	{ MODKEY|Mod1Mask,		XK_space,	spawn,		SHCMD("rofi -show window") },
 	// Open terminal
-	{ MODKEY,			XK_Return,	spawn,		{.v = termcmd } },
+	{ MODKEY,			XK_Return,	focusorspawn,	{.v = termcmd } },
 	// Open terminal in new window
 	{ MODKEY|Mod1Mask,		XK_Return,	spawn,		{.v = termtwocmd } },
 	// Toggle scratchpad

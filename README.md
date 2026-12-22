@@ -32,6 +32,9 @@
   - Clickable status bar sections
   - Custom byte range 0x10-0x1F (avoids conflicts with statuscolors 0x01-0x0C)
   - Left/Middle/Right clicks send signals to statusbar daemon
+- **focusorspawn** (2026-12-22, custom) - MODKEY+Enter goes to the Herdr window
+  - Goes to a window of class `termclass` (`herdr-app`), on its own monitor and tag
+  - With more than one, each press goes to the next; with none, it runs `termcmd`
 - **[movestack](https://dwm.suckless.org/patches/movestack)** (2026-01-19)
   - MODKEY+Shift+J/K: Move windows in stack
 - **[swallow](https://dwm.suckless.org/patches/swallow)** (2026-01-19, community 6.5 version)

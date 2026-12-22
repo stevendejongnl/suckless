@@ -287,6 +287,7 @@ static void showhide(Client *c);
 static void sighup(int unused);
 static void sigterm(int unused);
 static void spawn(const Arg *arg);
+static void focusorspawn(const Arg *arg);
 static Client *swallowingclient(Window w);
 static Monitor *systraytomon(Monitor *m);
 static long long traynow(void);
@@ -2828,6 +2829,50 @@ sigterm(int unused)
 {
 	Arg a = {.i = 0};
 	quit(&a);
+}
+
+/* Go to a window whose class is termclass (the next one after the focused window
+ * when there are several), or run arg's command when there is none. */
+static int
+isterm(Client *c)
+{
+	XClassHint ch = { NULL, NULL };
+	int match;
+
+	if (!XGetClassHint(dpy, c->win, &ch))
+		return 0;
+	match = ch.res_class && !strcmp(ch.res_class, termclass);
+	if (ch.res_class)
+		XFree(ch.res_class);
+	if (ch.res_name)
+		XFree(ch.res_name);
+	return match;
+}
+
+void
+focusorspawn(const Arg *arg)
+{
+	Monitor *m;
+	Client *c, *first = NULL, *next = NULL;
+	int passed = 0;
+
+	for (m = mons; m; m = m->next)
+		for (c = m->clients; c; c = c->next) {
+			if (c == selmon->sel) {
+				passed = 1;
+				continue;
+			}
+			if (!isterm(c))
+				continue;
+			if (!first)
+				first = c;
+			if (passed && !next)
+				next = c;
+		}
+	if (next || first)
+		gotoclient(next ? next : first);
+	else if (!selmon->sel || !isterm(selmon->sel))
+		spawn(arg);
 }
 
 void
