@@ -125,9 +125,9 @@ static const Rule rules[] = {
 /* apps that share SHARED_TAG: when one opens, the other one closes. class and instance are substring matches.
  * The tag takes the scheme while the app is active: green for Spotify while it plays, red for YouTube. */
 static const SharedTagApp sharedtagapps[] = {
-	/* class	instance		tag scheme		needsplaying	fullscreen */
-	{ NULL,		"www.youtube.com",	SchemeBadgeRed,		0,		0 },
-	{ "Spotify",	NULL,			SchemeStatusBadgeOn,	1,		1 },
+	/* class	instance		tag scheme		needsplaying */
+	{ NULL,		"www.youtube.com",	SchemeBadgeRed,		0 },
+	{ "Spotify",	NULL,			SchemeStatusBadgeOn,	1 },
 };
 
 /* layout(s) */

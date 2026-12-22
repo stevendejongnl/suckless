@@ -187,7 +187,6 @@ typedef struct {
 	const char *instance;
 	int scheme; /* tag color while the app is active */
 	int needsplaying; /* active only while the status bar script reports playing */
-	int fullscreen; /* enter fullscreen when the app opens */
 } SharedTagApp;
 
 typedef struct Systray	 Systray;
@@ -1644,8 +1643,6 @@ updateclass(Client *c)
 		return;
 	c->tags = SHARED_TAG;
 	closesharedtagapps(c);
-	if (sharedtagapps[sharedtagappindex(c) - 1].fullscreen)
-		setfullscreen(c, 1);
 	arrange(c->mon);
 }
 
@@ -1836,8 +1833,6 @@ manage(Window w, XWindowAttributes *wa)
 			unfocus(selmon->sel, 0);
 		c->mon->sel = c;
 	}
-	if (sharedtagappindex(c) && sharedtagapps[sharedtagappindex(c) - 1].fullscreen)
-		setfullscreen(c, 1);
 	arrange(c->mon);
 	XMapWindow(dpy, c->win);
 	if (focusclient)
