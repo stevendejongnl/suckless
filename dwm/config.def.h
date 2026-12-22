@@ -193,7 +193,7 @@ static const Layout layouts[] = {
 /* commands */
 static char dmenumon[2] = "0"; /* component of dmenucmd, manipulated in spawn() */
 static const char *dmenucmd[] = { "dmenu_run", "-m", dmenumon, "-fn", dmenufont, "-nb", col_gray1, "-nf", col_gray3, "-sb", col_cyan, "-sf", col_dark, NULL };
-static const char *termcmd[]  = { "alacritty", "-e", "/home/stevendejong/.local/bin/tmux-main", NULL };
+static const char *termcmd[]  = { "/home/stevendejong/.local/bin/herdr-app", NULL };
 static const char *termtwocmd[]	 = { "alacritty", "-e", "tmux", NULL };
 static const char *scratchpadcmd[] = {
 	"alacritty", "--class", scratchpadname,
