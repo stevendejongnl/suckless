@@ -132,6 +132,7 @@ The bar follows the Nothing OS style: near black, white ink, one red (`#D71921`)
 - The tray is a chip inside the bar (`chipinset` from the top and bottom, colour of `SchemeStatusBadgeOff`). picom greys its icons with `~/.config/picom/tray.frag`. Set `systrayignore` for icons you do not want.
 - The clock is the text after escape `0x0F` in the status text. It is drawn in Doto at the right end, outside any chip, right of the tray (`splitclock`, `clockwidth`). The byte before `0x0F` (`0x11`) makes it clickable.
 - Window corners are 12px (`corner-radius` in picom). The active-monitor notch is a plain red window that reaches below the monitor, so picom rounds its top corners (`corner-radius-rules`, class `dwm-notch`).
+- The yad popups (git guard, Bitwarden unlock, tag 9 choice) load `~/.config/yad/nothing.css` through `--css`: card `#101010`, pill buttons, red timeout bar, Space Mono. picom rounds the class `claude-git-guard` (18px). A new yad call needs `--css="$HOME/.config/yad/nothing.css"` to match.
 - The bar popup (`~/.dwm/statusbar/popup/colors.py` and `theme.py`) and the dunst notifications (`~/.config/dunst/dunstrc`, 16px cards, red frame when critical, offset 8x50 so they line up with the bar) use the same palette. The lock screen, the screensaver and dmenu are not part of this look.
 - Wallpaper: `wallpaper.sh` darkens the picture by the percentage in `~/.config/wallpaper/dim` (default 55, 0 turns it off). The lock screen blur still uses the original picture.
 
