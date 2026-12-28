@@ -52,7 +52,7 @@ static const char *clockfonts[]	    = {
 	"Doto:weight=900:size=19",
 	"JetBrains Mono:size=10"
 };
-static const char dmenufont[]	    = "monospace:size=10,Noto Color Emoji:size=10";
+static const char dmenufont[]	    = "SpaceMono Nerd Font:size=10,Noto Color Emoji:size=10";
 static const char col_gray1[]	    = "#101010";
 static const char col_gray2[]	    = "#1C1C1C";
 static const char col_gray3[]	    = "#6A6A6A";
