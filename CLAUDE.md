@@ -112,12 +112,18 @@ To check the bar without touching the session, build a copy of `dwm/` in a scrat
 
 The bar follows the Nothing OS style: near black, white ink, one red (`#D71921`) for the live or critical thing.
 
-- The bar floats: `barsidepad` and `barvertpad` leave a gap round it, `barheight` is 34. picom rounds it with `corner-radius-rules` in `~/.config/picom/picom.conf` (17px for the bar, 13px for the tray). A window shape would be jagged, so dwm does not shape the bar.
+- The bar floats: `barsidepad` (8, the same as the window gaps, so bar and window edges line up) and `barvertpad` leave a gap round it, `barheight` is 34. picom rounds it with `corner-radius-rules` in `~/.config/picom/picom.conf` (17px for the bar, 13px for the tray). A window shape would be jagged, so dwm does not shape the bar.
 - Tags are round discs. The selected tag is a white disc, an occupied tag has a small dot. The numbers use Doto (`dotfonts`), the text uses Space Mono Nerd Font (family name `SpaceMono Nerd Font`). Doto lives in `~/.local/share/fonts/doto/`.
 - Text is centred on the cap height of the first font (`Fnt.capheight` in `drw.c`), so icons and text line up in every chip.
 - The tray is a chip inside the bar (`chipinset` from the top and bottom, colour of `SchemeStatusBadgeOff`). picom greys its icons with `~/.config/picom/tray.frag`. Set `systrayignore` for icons you do not want.
 - The clock is the text after escape `0x0F` in the status text. It is drawn in Doto at the right end, outside any chip, right of the tray (`splitclock`, `clockwidth`). The byte before `0x0F` (`0x11`) makes it clickable.
+- Window corners are 12px (`corner-radius` in picom). The active-monitor notch is a plain red window that reaches below the monitor, so picom rounds its top corners (`corner-radius-rules`, class `dwm-notch`).
+- The bar popup (`~/.dwm/statusbar/popup/colors.py` and `theme.py`) and the dunst notifications (`~/.config/dunst/dunstrc`, 16px cards, red frame when critical, offset 8x50 so they line up with the bar) use the same palette. The lock screen, the screensaver and dmenu are not part of this look.
 - Wallpaper: `wallpaper.sh` darkens the picture by the percentage in `~/.config/wallpaper/dim` (default 55, 0 turns it off). The lock screen blur still uses the original picture.
+
+### Drag and drop in the tiling
+
+`Mod + left drag` makes a tiled window float and moves it. `Mod + middle click` on a floating window puts it back in the tiling on the place it was dropped: it takes the slot of the tiled window under its centre (the nearest one when it is over a gap), so you swap windows left and right or top and bottom (`retileatposition`).
 
 ### Window memory
 
