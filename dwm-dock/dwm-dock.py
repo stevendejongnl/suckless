@@ -18,18 +18,28 @@ HOLD_MS = 1000       # staying this long on an app in switcher mode activates it
 SHOW_MS = 600        # pointer must rest on the edge this long to show the dock
 LEAVE_MS = 400       # pointer outside the dock this long hides it
 POLL_MS = 80
+EDGE_GAP = 8         # the dock floats this far from the left and bottom edge of the monitor, like the bar
 EDGE_PX = 1          # bottom rows of the monitor that trigger the dock
 MOD = X.Mod4Mask
 LOCKS = (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask)
 
 CSS = b"""
-window { background: rgba(14,17,23,0.94); border-top: 2px solid #3EE6E0; border-radius: 10px 10px 0 0; }
-.item { padding: 8px 8px 4px 8px; border-radius: 8px; }
-.item.sel { background: rgba(62,230,224,0.22); }
-.item.active { background: rgba(127,216,143,0.14); }
-.tag { color: #9aa4b2; font-size: 9pt; }
-.title { color: #e6e9ee; font-size: 10pt; padding: 2px 10px 6px 10px; }
+window { background: #101010; border: 1px solid #232323; border-radius: 22px; }
+.item { padding: 8px 8px 6px 8px; border-radius: 16px; }
+.item.sel { background: #F2F2F2; }
+.item.active .tag { color: #D71921; }
+.tag { color: #6A6A6A; font-family: "SpaceMono Nerd Font", monospace; font-size: 8pt; }
+.item.sel .tag { color: #101010; }
+.item.sel.active .tag { color: #D71921; }
+.title { color: #F2F2F2; font-family: "SpaceMono Nerd Font", monospace; font-size: 9pt; padding: 2px 14px 8px 14px; }
 """
+
+
+def grey(pixbuf):
+    """Icons are drawn without colour, like the rest of the Nothing look."""
+    out = pixbuf.copy()
+    pixbuf.saturate_and_pixelate(out, 0.0, False)
+    return out
 
 
 class Dock:
@@ -111,7 +121,7 @@ class Dock:
         names = [n.lower() for n in cls] + list(cls)
         for n in names:
             if n and theme.has_icon(n):
-                return theme.load_icon(n, ICON, 0)
+                return grey(theme.load_icon(n, ICON, 0))
         v = self.prop(w, "_NET_WM_ICON")
         if v is not None and len(v):
             best, i = None, 0
@@ -129,8 +139,8 @@ class Dock:
                                 for p in px)
                 pb = GdkPixbuf.Pixbuf.new_from_bytes(
                     GLib.Bytes.new(data), GdkPixbuf.Colorspace.RGB, True, 8, iw, ih, iw * 4)
-                return pb.scale_simple(ICON, ICON, GdkPixbuf.InterpType.BILINEAR)
-        return theme.load_icon("application-x-executable", ICON, 0)
+                return grey(pb.scale_simple(ICON, ICON, GdkPixbuf.InterpType.BILINEAR))
+        return grey(theme.load_icon("application-x-executable", ICON, 0))
 
     def refresh(self):
         lst = self.prop(self.root, "_NET_CLIENT_LIST") or []
@@ -211,7 +221,7 @@ class Dock:
         self.win.resize(1, 1)
         g = mon.get_geometry()
         _, nat = self.win.get_preferred_size()
-        self.win.move(g.x, g.y + g.height - nat.height)
+        self.win.move(g.x + EDGE_GAP, g.y + g.height - nat.height - EDGE_GAP)
         self.win.get_window().raise_()
 
     def hide(self):
