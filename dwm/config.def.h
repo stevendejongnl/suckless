@@ -243,9 +243,9 @@ static const Key keys[] = {
 	// Open application launcher
 	{ MODKEY,			XK_p,		spawn,		{.v = dmenucmd } },
 	// Open the Nothing launcher (apps)
-	{ MODKEY,			XK_space,	spawn,		SHCMD("nothing-launcher apps") },
+	{ MODKEY,			XK_space,	spawn,		SHCMD("$HOME/.local/bin/nothing-launcher apps") },
 	// Switch windows with the Nothing launcher
-	{ MODKEY|Mod1Mask,		XK_space,	spawn,		SHCMD("nothing-launcher windows") },
+	{ MODKEY|Mod1Mask,		XK_space,	spawn,		SHCMD("$HOME/.local/bin/nothing-launcher windows") },
 	// Open terminal
 	{ MODKEY,			XK_Return,	focusorspawn,	{.v = termcmd } },
 	// Open terminal in new window
