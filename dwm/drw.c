@@ -352,6 +352,31 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 			XFillRectangle(drw->dpy, drw->drawable, drw->gc, x, y, w, h);
 		if (w < lpad)
 			return x + w;
+		/* a chip with one icon and nothing else: centre the ink of the icon, its advance box has uneven side bearings */
+		if (drw->chipinset) {
+			static char icon[8];
+			const char *first = text, *last = text + strlen(text);
+			FcChar32 cp = 0;
+			int n;
+
+			while (*first == ' ')
+				first++;
+			while (last > first && last[-1] == ' ')
+				last--;
+			n = FcUtf8ToUcs4((const FcChar8 *)first, &cp, last - first);
+			if (n > 0 && first + n == last && n < (int)sizeof(icon)) {
+				XGlyphInfo ink;
+				Fnt *f;
+
+				for (f = drw->fonts; f->next && !XftCharExists(drw->dpy, f->xfont, cp); f = f->next)
+					;
+				memcpy(icon, first, n);
+				icon[n] = '\0';
+				XftTextExtentsUtf8(drw->dpy, f->xfont, (XftChar8 *)icon, n, &ink);
+				text = icon;
+				lpad = (w - ink.width) / 2 + ink.x;
+			}
+		}
 		d = XftDrawCreate(drw->dpy, drw->drawable,
 		                  DefaultVisual(drw->dpy, drw->screen),
 		                  DefaultColormap(drw->dpy, drw->screen));
