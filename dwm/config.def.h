@@ -303,7 +303,7 @@ static const Key keys[] = {
 	// Zoom into master
 	// Zoom active window to master
 	{ MODKEY,			XK_Return,	zoom,		{0} },
-	// Toggle to previous tag (Super+Tab is taken by dwm-dock)
+	// Toggle to previous tag
 	{ MODKEY|ControlMask,		XK_Tab,		view,		{0} },
 
 	// Quit window

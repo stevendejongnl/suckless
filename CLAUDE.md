@@ -281,9 +281,6 @@ Build artifacts (`.o` files, compiled binaries) are ignored via `.gitignore`.
 │   ├── explicit_bzero.c    # Secure memory clearing
 │   └── Makefile
 │
-├── dwm-dock/
-│   └── dwm-dock.py         # Dock helper script
-│
 ├── Makefile                # Root build orchestrator
 ├── README.md               # Applied and planned patches
 └── .gitignore              # Excludes config.h and build artifacts
