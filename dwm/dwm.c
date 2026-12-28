@@ -220,6 +220,7 @@ static void drawbars(void);
 static void updatenotches(void);
 static int barwidth(Monitor *m);
 static int statusstartswithchip(const char *text);
+static int inkpad(const char *text, int w);
 static void splitclock(void);
 static int clockwidth(void);
 static void enternotify(XEvent *e);
@@ -413,6 +414,21 @@ static unsigned int scratchtag = 1 << LENGTH(tags);
 struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
 
 /* Calculate status bar width excluding control codes (0x01-0x0E) that don't render */
+/* left padding that puts the ink of the text (not its advance box, which has side bearings) in the middle of a box of width w */
+int
+inkpad(const char *text, int w)
+{
+	XGlyphInfo ext;
+	Fnt *f;
+	FcChar32 codepoint = 0;
+
+	FcUtf8ToUcs4((const FcChar8 *)text, &codepoint, strlen(text));
+	for (f = drw->fonts; f->next && !XftCharExists(dpy, f->xfont, codepoint); f = f->next)
+		;
+	XftTextExtentsUtf8(dpy, f->xfont, (const FcChar8 *)text, strlen(text), &ext);
+	return (w - ext.width) / 2 + ext.x;
+}
+
 /* Cut the clock out of the status text. The clock is the text after escape 0x0F, with the statuscmd byte
  * in front of it for clicks. It is drawn apart from the chips, at the right end, right of the tray. */
 void
@@ -1234,18 +1250,24 @@ drawbar(Monitor *m)
 		drw_setscheme(drw, scheme[idx]);
 		if (dotfontset)
 			drw->fonts = dotfontset;
-		if (idx == SchemeTagsNorm) {
-			drw_text(drw, x, 0, w, bh, (w - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], 0);
-		} else {
+		if (idx != SchemeTagsNorm) {
 			/* a selected, urgent or media tag is a round disc: paint the bar colour behind it first, the antialiased edge blends with it */
 			drw_setscheme(drw, scheme[SchemeTagsNorm]);
 			drw_rect(drw, x, 0, w, bh, 1, 1);
 			drw_setscheme(drw, scheme[idx]);
 			drw->chipinset = chipinset;
 			drw->chipradius = d / 2;
-			drw_text(drw, x + (w - d) / 2, 0, d, bh, (d - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], 0);
-			drw->chipinset = 0;
 		}
+		if (isdigit((unsigned char)tags[i][0])) {
+			int boxx = idx == SchemeTagsNorm ? x : x + (w - d) / 2, boxw = idx == SchemeTagsNorm ? w : d;
+
+			drw_text(drw, boxx, 0, boxw, bh, inkpad(tags[i], boxw), tags[i], 0);
+		} else {
+			/* an icon (the play triangle of tag 9) is drawn as a shape, so it sits exactly in the middle */
+			drw_text(drw, idx == SchemeTagsNorm ? x : x + (w - d) / 2, 0, idx == SchemeTagsNorm ? w : d, bh, 0, "", 0);
+			drw_triangle(drw, x + w / 2.0 + 0.75, bh / 2.0, 9, 10, ColFg);
+		}
+		drw->chipinset = 0;
 		drw->fonts = textfonts;
 		if (occ & 1 << i)
 			drw_rect(drw, x + w / 2 - 1, bh - chipinset - 4, 2, 2, 1, 0);

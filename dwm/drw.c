@@ -300,6 +300,26 @@ fillround(Drw *drw, int x, int y, unsigned int w, unsigned int h, int r, int col
 	XRenderFreePicture(drw->dpy, target);
 }
 
+/* antialiased triangle pointing right, its box w by h centred on (cx, cy): a play icon that sits exactly in the middle */
+void
+drw_triangle(Drw *drw, double cx, double cy, double w, double h, int colour)
+{
+	XPointDouble points[3] = {
+		{ cx - w / 2, cy - h / 2 }, { cx - w / 2, cy + h / 2 }, { cx + w / 2, cy }
+	};
+	XRenderColor color = drw->scheme[colour].color;
+	Picture target, source;
+
+	target = XRenderCreatePicture(drw->dpy, drw->drawable,
+	                              XRenderFindVisualFormat(drw->dpy, DefaultVisual(drw->dpy, drw->screen)), 0, NULL);
+	source = XRenderCreateSolidFill(drw->dpy, &color);
+	XRenderCompositeDoublePoly(drw->dpy, PictOpOver, source, target,
+	                           XRenderFindStandardFormat(drw->dpy, PictStandardA8),
+	                           0, 0, 0, 0, points, 3, 0);
+	XRenderFreePicture(drw->dpy, source);
+	XRenderFreePicture(drw->dpy, target);
+}
+
 int
 drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lpad, const char *text, int invert)
 {
@@ -392,6 +412,12 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 				/* share the primary font's baseline, so fallback glyphs (icons) line up with the text */
 				/* centre the capital height of the first font, not its box, so text sits in the middle of a chip */
 				ty = y + (h + drw->fonts->capheight + 1) / 2;
+				if (drw->inkcentre) {
+					XGlyphInfo ink;
+
+					XftTextExtentsUtf8(drw->dpy, usedfont->xfont, (XftChar8 *)utf8str, utf8strlen, &ink);
+					ty = y + (h - ink.height) / 2 + ink.y;
+				}
 				XftDrawStringUtf8(d, &drw->scheme[invert ? ColBg : ColFg],
 				                  usedfont->xfont, x, ty, (XftChar8 *)utf8str, utf8strlen);
 			}

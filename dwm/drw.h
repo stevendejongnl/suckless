@@ -25,6 +25,7 @@ typedef struct {
 	GC gc;
 	Clr *scheme;
 	Fnt *fonts;
+	int inkcentre; /* drw_text centres the ink of the text vertically instead of the cap height, for icons */
 	int chipinset, chipradius; /* drw_text fills a rounded box inset from top and bottom when chipinset is set */
 } Drw;
 
@@ -56,6 +57,7 @@ void drw_setscheme(Drw *drw, Clr *scm);
 
 /* Drawing functions */
 void drw_rect(Drw *drw, int x, int y, unsigned int w, unsigned int h, int filled, int invert);
+void drw_triangle(Drw *drw, double cx, double cy, double w, double h, int colour);
 int drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lpad, const char *text, int invert);
 
 /* Map functions */
