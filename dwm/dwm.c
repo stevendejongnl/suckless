@@ -1237,7 +1237,10 @@ drawbar(Monitor *m)
 		if (idx == SchemeTagsNorm) {
 			drw_text(drw, x, 0, w, bh, (w - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], 0);
 		} else {
-			/* a selected, urgent or media tag is a round disc */
+			/* a selected, urgent or media tag is a round disc: paint the bar colour behind it first, the antialiased edge blends with it */
+			drw_setscheme(drw, scheme[SchemeTagsNorm]);
+			drw_rect(drw, x, 0, w, bh, 1, 1);
+			drw_setscheme(drw, scheme[idx]);
 			drw->chipinset = chipinset;
 			drw->chipradius = d / 2;
 			drw_text(drw, x + (w - d) / 2, 0, d, bh, (d - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], 0);
@@ -1245,7 +1248,7 @@ drawbar(Monitor *m)
 		}
 		drw->fonts = textfonts;
 		if (occ & 1 << i)
-			drw_rect(drw, x + w / 2 - 1, bh - chipinset - 4, 3, 3, 1, 0);
+			drw_rect(drw, x + w / 2 - 1, bh - chipinset - 4, 2, 2, 1, 0);
 		x += w;
 	}
 	w = TEXTW(m->ltsymbol);

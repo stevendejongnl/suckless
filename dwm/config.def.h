@@ -44,7 +44,7 @@ static const char *fonts[]	    = {
 };
 /* tag numbers: dot matrix, falls back to the fonts above */
 static const char *dotfonts[]	    = {
-	"Doto:weight=900:size=13",
+	"Doto:weight=900:size=15",
 	"JetBrains Mono:size=10"
 };
 /* the clock at the right end of the bar */
