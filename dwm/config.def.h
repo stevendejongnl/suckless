@@ -12,7 +12,7 @@ static const int swallowfloating    = 0;        /* 1 means swallow floating wind
 static const int swterminheritfs    = 1;        /* 1 terminal inherits fullscreen on unswallow */
 static const unsigned int systraypinning = 0;	/* 0: sloppy systray follows selected monitor, >0: pin systray to monitor X */
 static const unsigned int systrayonleft = 0;	/* 0: systray in the right corner, >0: systray on left of status text */
-static const unsigned int systrayspacing = 10;	/* systray spacing */
+static const unsigned int systrayspacing = 8;	/* systray spacing */
 static const int systraypinningfailfirst = 1;	/* 1: if pinning fails, display systray on the first monitor, False: display systray on the last monitor*/
 static const int trayiconsize	    = 18;	/* tray icon size in pixels */
 static const int tagwidth	    = 32;	/* width of one tag in pixels */
@@ -24,36 +24,53 @@ static const char *systrayignore[] = {
 	NULL
 };
 /* status bar chips (colour escapes 0x02-0x05, 0x0D, 0x0E): a rounded box inset from the top and bottom of the bar */
-static const int barheight	    = 30;	/* 0 means the font height plus 2 */
+static const int barheight	    = 34;	/* 0 means the font height plus 2 */
 static const int chipinset	    = 4;	/* pixels above and below the chip */
-static const int chipradius	    = 4;	/* corner radius, 0 means square */
+static const int chipradius	    = 13;	/* corner radius, 0 means square */
+static const int barsidepad	    = 10;	/* the bar floats: gap left and right of it */
+static const int barvertpad	    = 8;	/* the bar floats: gap above it */
+static const int tagpad		    = 1;	/* space left of the first tag: the disc is concentric with the left end of the pill */
+static const int clockpad	    = 10;	/* space left and right of the clock */
+static const int traypad	    = 4;	/* the icons of the tray sit this far inside its chip */
+static const int statusendpad	    = 0;	/* moves the status text to the right (negative: left), to match the gap of the bar edges */
 static const int showbar	    = 1;	/* 0 means no bar */
 static const int topbar		    = 1;	/* 0 means bottom bar */
 static const int focusonwheel	    = 0;
 static const char *fonts[]	    = {
+	"SpaceMono Nerd Font:size=10",
 	"JetBrains Mono:size=10",
 	"JetBrainsMono Nerd Font Mono:size=10",
 	"Noto Color Emoji:size=10"
 };
+/* tag numbers: dot matrix, falls back to the fonts above */
+static const char *dotfonts[]	    = {
+	"Doto:weight=900:size=13",
+	"JetBrains Mono:size=10"
+};
+/* the clock at the right end of the bar */
+static const char *clockfonts[]	    = {
+	"Doto:weight=900:size=19",
+	"JetBrains Mono:size=10"
+};
 static const char dmenufont[]	    = "monospace:size=10,Noto Color Emoji:size=10";
-static const char col_gray1[]	    = "#17181A";
-static const char col_gray2[]	    = "#2B2D31";
-static const char col_gray3[]	    = "#8B8C91";
-static const char col_gray4[]	    = "#ECEBE6";
-static const char col_cyan[]	    = "#ECEBE6";  /* the accent is light ink now, the name stays */
-static const char col_dark[]	    = "#1C1D1F";  /* text on a light fill */
-static const char col_border[]	    = "#34363A";  /* border of a window without focus */
-/* Status bar colors — Rime theme, https://git.madebysteven.nl/stevendejong/rime */
-static const char col_status_norm[]	= "#A8A9AD";  /* Default status text */
-static const char col_status_low[]	= "#8CC9D6";  /* Low/info - cyan */
-static const char col_status_medium[]	= "#F2C46D";  /* Medium - yellow */
-static const char col_status_high[]	= "#F2C46D";  /* High/warning - orange */
-static const char col_status_critical[] = "#F08F87";  /* Critical - red/pink */
-static const char col_status_success[]	= "#9BE3B4";  /* Success - green */
+static const char col_gray1[]	    = "#101010";
+static const char col_gray2[]	    = "#1C1C1C";
+static const char col_gray3[]	    = "#6A6A6A";
+static const char col_gray4[]	    = "#F2F2F2";
+static const char col_cyan[]	    = "#F2F2F2";  /* the accent is light ink now, the name stays */
+static const char col_dark[]	    = "#0A0A0A";  /* text on a light fill */
+static const char col_border[]	    = "#232323";  /* border of a window without focus */
+/* Status bar colors - Nothing OS: black, white ink, one red (#D71921) */
+static const char col_status_norm[]	= "#8C8C8C";  /* Default status text */
+static const char col_status_low[]	= "#F2F2F2";  /* Low/info - cyan */
+static const char col_status_medium[]	= "#F2F2F2";  /* Medium - yellow */
+static const char col_status_high[]	= "#D71921";  /* High/warning - orange */
+static const char col_status_critical[] = "#D71921";  /* Critical - red/pink */
+static const char col_status_success[]	= "#F2F2F2";  /* Success - green */
 static const char *colors[][3]	    = {
 	/*		 fg	    bg	       border	*/
 	[SchemeNorm] = { col_gray3, col_gray1, col_border },
-	[SchemeSel]  = { col_gray4, col_gray1, "#9BE3B4" },  /* the focused window border is green */
+	[SchemeSel]  = { col_gray4, col_gray1, "#D71921" },  /* the focused window border is red: the one live thing */
 	[SchemeStatus]	= { col_gray3, col_gray1,  col_cyan  }, // Statusbar right {text,background,not used but cannot be empty}
 	[SchemeTagsSel]	 = { col_dark, col_cyan,  col_cyan  }, // Tagbar left selected {text,background,not used but cannot be empty}
 	[SchemeTagsNorm]  = { col_gray3, col_gray1,  col_gray2	}, // Tagbar left unselected {text,background,not used but cannot be empty}
@@ -68,11 +85,11 @@ static const char *colors[][3]	    = {
 	[SchemeStatusSuccess]  = { col_status_success,	col_gray1, col_gray2 },
 	[SchemeStatusBadgeOn]  = { col_gray1,		col_status_success, col_gray2 },
 	[SchemeStatusBadgeOff] = { col_gray4,		col_gray2, col_gray2 },
-	[SchemeBadgeRed]       = { col_gray1,		col_status_critical, col_gray2 },
+	[SchemeBadgeRed]       = { "#FFFFFF",		col_status_critical, col_gray2 },
 	[SchemeStatusBadgeMedium] = { col_gray1,	col_status_medium,   col_gray2 },
-	[SchemeStatusBadgeHigh]	  = { col_gray1,	col_status_high,     col_gray2 },
+	[SchemeStatusBadgeHigh]	  = { "#FFFFFF",	col_status_high,     col_gray2 },
 	[SchemeStatusBadgeSel]	  = { col_dark,	col_cyan,	     col_gray2 }, /* the chip of the open popup tab */
-	[SchemeCaseDot]		  = { "#8B8C91",	col_gray1,	     col_gray2 }, /* the PC case dot (escape 0x06), the foreground comes from ~/.config/case-color */
+	[SchemeCaseDot]		  = { "#6A6A6A",	col_gray1,	     col_gray2 }, /* the PC case dot (escape 0x06), the foreground comes from ~/.config/case-color */
 };
 
 /* tagging */
@@ -141,10 +158,10 @@ static const int refreshrate = 120;  /* refresh rate (per second) for client mov
 #define PERTAG_PATCH 0	/* vanitygaps uses global gaps (Pertag struct not available at compile time) */
 
 /* Gaps */
-static const unsigned int gappih = 3;	/* horiz inner gap between windows */
-static const unsigned int gappiv = 3;	/* vert inner gap between windows */
-static const unsigned int gappoh = 3;	/* horiz outer gap between windows and screen edge */
-static const unsigned int gappov = 3;	/* vert outer gap between windows and screen edge */
+static const unsigned int gappih = 8;	/* horiz inner gap between windows */
+static const unsigned int gappiv = 8;	/* vert inner gap between windows */
+static const unsigned int gappoh = 8;	/* horiz outer gap between windows and screen edge */
+static const unsigned int gappov = 8;	/* vert outer gap between windows and screen edge */
 static const int smartgaps = 0;		/* 1 means no outer gap when there is only one window */
 
 static const Layout layouts[] = {

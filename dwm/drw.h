@@ -7,6 +7,7 @@ typedef struct {
 typedef struct Fnt {
 	Display *dpy;
 	unsigned int h;
+	int capheight; /* pixels from the baseline to the top of a capital, to centre text on its glyphs */
 	XftFont *xfont;
 	FcPattern *pattern;
 	struct Fnt *next;

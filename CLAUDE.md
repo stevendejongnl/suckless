@@ -108,6 +108,17 @@ To check the bar without touching the session, build a copy of `dwm/` in a scrat
 
 `drw_text` puts all glyphs on the baseline of the first font, so the Nerd Font icons line up with the text.
 
+### Nothing look
+
+The bar follows the Nothing OS style: near black, white ink, one red (`#D71921`) for the live or critical thing.
+
+- The bar floats: `barsidepad` and `barvertpad` leave a gap round it, `barheight` is 34. picom rounds it with `corner-radius-rules` in `~/.config/picom/picom.conf` (17px for the bar, 13px for the tray). A window shape would be jagged, so dwm does not shape the bar.
+- Tags are round discs. The selected tag is a white disc, an occupied tag has a small dot. The numbers use Doto (`dotfonts`), the text uses Space Mono Nerd Font (family name `SpaceMono Nerd Font`). Doto lives in `~/.local/share/fonts/doto/`.
+- Text is centred on the cap height of the first font (`Fnt.capheight` in `drw.c`), so icons and text line up in every chip.
+- The tray is a chip inside the bar (`chipinset` from the top and bottom, colour of `SchemeStatusBadgeOff`). picom greys its icons with `~/.config/picom/tray.frag`. Set `systrayignore` for icons you do not want.
+- The clock is the text after escape `0x0F` in the status text. It is drawn in Doto at the right end, outside any chip, right of the tray (`splitclock`, `clockwidth`). The byte before `0x0F` (`0x11`) makes it clickable.
+- Wallpaper: `wallpaper.sh` darkens the picture by the percentage in `~/.config/wallpaper/dim` (default 55, 0 turns it off). The lock screen blur still uses the original picture.
+
 ### Window memory
 
 dwm remembers the last tag and monitor per window class + instance in `~/.local/state/dwm-windows` (`MEMORY_FILE`). A new window with no rule tag opens there, also after logout. Rules win, terminals are skipped, and popups are skipped too (window type dialog, utility or splash, or a window with a transient-for hint). Moving the pointer onto a window or onto another monitor makes that monitor and window active (`enternotify`, `motionnotify`), so `selmon` is the cursor's monitor. A popup opens on the monitor and tags of the cursor (`selmon`) and is never saved. If the saved monitor is gone the first monitor is used (monitors are matched by their x,y origin).

@@ -218,6 +218,10 @@ static Monitor *dirtomon(int dir);
 static void drawbar(Monitor *m);
 static void drawbars(void);
 static void updatenotches(void);
+static int barwidth(Monitor *m);
+static int statusstartswithchip(const char *text);
+static void splitclock(void);
+static int clockwidth(void);
 static void enternotify(XEvent *e);
 static void expose(XEvent *e);
 static void motionnotify(XEvent *e);
@@ -352,6 +356,9 @@ static const char dwmdir[] = "dwm";
 static const char localshare[] = ".local/share";
 static char stext[512];
 static int statusw;
+static char clocktext[32];	/* the clock: the text after escape 0x0F, drawn in the dot font at the right end of the bar */
+static int clockcmd;		/* statuscmd byte of the clock for clicks, 0 when it has none */
+static Fnt *clockfontset;	/* dot matrix font of the clock, NULL when not installed */
 static int statussig;
 static int screen;
 static int sw, sh;	     /* X display screen geometry width, height */
@@ -383,6 +390,7 @@ static Cur *cursor[CurLast];
 static Clr **scheme;
 static Display *dpy;
 static Drw *drw;
+static Fnt *dotfontset;	/* dot matrix font for the tag numbers, NULL when not installed */
 static Monitor *mons, *selmon;
 static Window root, wmcheckwin;
 static xcb_connection_t *xcon;
@@ -405,6 +413,69 @@ static unsigned int scratchtag = 1 << LENGTH(tags);
 struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
 
 /* Calculate status bar width excluding control codes (0x01-0x0E) that don't render */
+/* Cut the clock out of the status text. The clock is the text after escape 0x0F, with the statuscmd byte
+ * in front of it for clicks. It is drawn apart from the chips, at the right end, right of the tray. */
+void
+splitclock(void)
+{
+	char *p = strchr(stext, 0x0F), *e;
+	size_t n;
+
+	clocktext[0] = '\0';
+	clockcmd = 0;
+	if (!p)
+		return;
+	if (p > stext && (unsigned char)p[-1] >= 0x10 && (unsigned char)p[-1] <= 0x1f)
+		clockcmd = (unsigned char)p[-1];
+	for (e = p + 1; *e && (unsigned char)*e > 0x1f; e++)
+		;
+	for (p++; p < e && *p == ' '; p++)
+		;
+	while (e > p && e[-1] == ' ')
+		e--;
+	n = MIN((size_t)(e - p), sizeof(clocktext) - 1);
+	memcpy(clocktext, p, n);
+	clocktext[n] = '\0';
+	*strchr(stext, 0x0F) = '\0';
+	if (clockcmd)
+		stext[strlen(stext) - 1] = '\0';
+}
+
+/* width of the clock with its padding on both sides, 0 when there is no clock */
+int
+clockwidth(void)
+{
+	Fnt *textfonts = drw->fonts;
+	int w;
+
+	if (!clocktext[0])
+		return 0;
+	if (clockfontset)
+		drw->fonts = clockfontset;
+	w = drw_fontset_getwidth(drw, clocktext) + 2 * clockpad;
+	drw->fonts = textfonts;
+	return w;
+}
+
+/* 1 when the first visible text of the status is a chip: a chip carries its own padding, so it gets no extra left pad */
+int
+statusstartswithchip(const char *text)
+{
+	int chip = 0;
+	const unsigned char *p;
+
+	for (p = (const unsigned char *)text; *p; p++) {
+		if (*p >= 0x10 && *p <= 0x1f)
+			continue;
+		if (*p >= 0x01 && *p <= 0x0e) {
+			chip = (*p >= 0x02 && *p <= 0x05) || *p == 0x0d || *p == 0x0e;
+			continue;
+		}
+		return chip;
+	}
+	return 0;
+}
+
 static unsigned int
 calculate_status_width(const char *text)
 {
@@ -623,7 +694,8 @@ buttonpress(XEvent *e)
 		focus(NULL);
 	}
 	if (ev->window == selmon->barwin) {
-		i = x = 0;
+		i = 0;
+		x = tagpad;
 		do
 			x += tagwidth;
 		while (ev->x >= x && ++i < LENGTH(tags));
@@ -632,10 +704,14 @@ buttonpress(XEvent *e)
 			arg.ui = 1 << i;
 		} else if (ev->x < x + TEXTW(selmon->ltsymbol))
 			click = ClkLtSymbol;
-		else if (ev->x > selmon->ww - statusw - (int)getsystraywidth()) {
+		else if (clockwidth() && ev->x >= barwidth(selmon) - clockwidth()) {
+			/* the clock at the right end */
+			click = ClkStatusText;
+			statussig = clockcmd;
+		} else if (ev->x > barwidth(selmon) - statusw - clockwidth() - (int)getsystraywidth()) {
 			char *text, *s;
-			/* the status text is drawn left of the systray */
-			x = selmon->ww - statusw - getsystraywidth();
+			/* the status text is drawn left of the systray, the systray left of the clock */
+			x = barwidth(selmon) - statusw - clockwidth() - getsystraywidth();
 			click = ClkStatusText;
 			statussig = 0;
 			for (text = s = stext; *s && x <= ev->x; s++) {
@@ -1019,6 +1095,10 @@ void
 drawbar(Monitor *m)
 {
 	int x, w, tw = 0, stw = 0;
+	int bw = barwidth(m);
+	int idx, d;
+	int cw = clockwidth(); /* the clock sits at the right end, the tray left of it */
+	int rw;
 	int boxs = drw->fonts->h / 9;
 	int boxw = drw->fonts->h / 6 + 2;
 	unsigned int i, occ = 0, urg = 0;
@@ -1031,6 +1111,7 @@ drawbar(Monitor *m)
 	if(showsystray && !systrayonleft
 	&& (m == systraytomon(m) || (traysnapw && !systraypinning)))
 		stw = getsystraywidth();
+	rw = stw + cw;
 
 	/* draw status first so it can be overdrawn by tags later */
 	{
@@ -1047,12 +1128,14 @@ drawbar(Monitor *m)
 		int first_drawn = 1;
 		unsigned int seg_lpad;
 
+		int firstchip;
 		int chip = 0; /* the current scheme is a chip: a rounded box inset from the bar edges, as wide as its text */
 
 		drw_setscheme(drw, scheme[SchemeStatusNorm]); /* default color */
-		tw = calculate_status_width(stext) - lrpad / 2 + 2;
+		firstchip = statusstartswithchip(stext);
+		tw = calculate_status_width(stext) - lrpad / 2 + 2 - (firstchip ? lrpad / 2 - 2 : 0) - statusendpad;
 		/* the chips do not fill the bar height, so paint the status area first */
-		drw_rect(drw, m->ww - tw - stw, 0, tw, bh, 1, 1);
+		drw_rect(drw, bw - tw - rw, 0, tw, bh, 1, 1);
 
 		/* Parse and render status text with embedded color codes */
 		while (1) {
@@ -1063,10 +1146,10 @@ drawbar(Monitor *m)
 
 				/* Draw text segment up to this point */
 				if (tp < ts) {
-					seg_lpad = first_drawn ? (lrpad / 2 - 2) : 0;
+					seg_lpad = first_drawn && !firstchip ? (lrpad / 2 - 2) : 0;
 					drw->chipinset = chip ? chipinset : 0;
 					drw->chipradius = chipradius;
-					drw_text(drw, m->ww - tw + tx - stw, 0,
+					drw_text(drw, bw - tw + tx - rw, 0,
 						chip ? drw_fontset_getwidth(drw, tp) + seg_lpad : tw - tx, bh, seg_lpad, tp, 0);
 					drw->chipinset = 0;
 					tx += TEXTW(tp) - lrpad + seg_lpad;
@@ -1106,8 +1189,8 @@ drawbar(Monitor *m)
 
 				/* Draw text segment up to this point */
 				if (tp < ts) {
-					seg_lpad = first_drawn ? (lrpad / 2 - 2) : 0;
-					drw_text(drw, m->ww - tw + tx - stw, 0, tw - tx, bh, seg_lpad, tp, 0);
+					seg_lpad = first_drawn && !firstchip ? (lrpad / 2 - 2) : 0;
+					drw_text(drw, bw - tw + tx - rw, 0, tw - tx, bh, seg_lpad, tp, 0);
 					tx += TEXTW(tp) - lrpad + seg_lpad;
 					first_drawn = 0;
 				}
@@ -1120,10 +1203,10 @@ drawbar(Monitor *m)
 			if (*ts == '\0') {
 				/* Draw final segment */
 				if (tp < ts) {
-					seg_lpad = first_drawn ? (lrpad / 2 - 2) : 0;
+					seg_lpad = first_drawn && !firstchip ? (lrpad / 2 - 2) : 0;
 					drw->chipinset = chip ? chipinset : 0;
 					drw->chipradius = chipradius;
-					drw_text(drw, m->ww - tw + tx - stw, 0,
+					drw_text(drw, bw - tw + tx - rw, 0,
 						chip ? drw_fontset_getwidth(drw, tp) + seg_lpad : tw - tx, bh, seg_lpad, tp, 0);
 					drw->chipinset = 0;
 				}
@@ -1140,16 +1223,29 @@ drawbar(Monitor *m)
 		if (c->isurgent)
 			urg |= c->tags;
 	}
-	x = 0;
+	x = tagpad;
 	sharedscheme = sharedtagscheme();
+	d = bh - 2 * chipinset;
 	for (i = 0; i < LENGTH(tags); i++) {
+		Fnt *textfonts = drw->fonts;
+
 		w = tagwidth;
-		drw_setscheme(drw, scheme[tagschemeindex(m, i, sharedscheme)]);
-		drw_text(drw, x, 0, w, bh, (w - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], urg & 1 << i);
+		idx = urg & 1 << i ? SchemeBadgeRed : tagschemeindex(m, i, sharedscheme);
+		drw_setscheme(drw, scheme[idx]);
+		if (dotfontset)
+			drw->fonts = dotfontset;
+		if (idx == SchemeTagsNorm) {
+			drw_text(drw, x, 0, w, bh, (w - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], 0);
+		} else {
+			/* a selected, urgent or media tag is a round disc */
+			drw->chipinset = chipinset;
+			drw->chipradius = d / 2;
+			drw_text(drw, x + (w - d) / 2, 0, d, bh, (d - drw_fontset_getwidth(drw, tags[i])) / 2, tags[i], 0);
+			drw->chipinset = 0;
+		}
+		drw->fonts = textfonts;
 		if (occ & 1 << i)
-			drw_rect(drw, x + boxs, boxs, boxw, boxw,
-				m == selmon && selmon->sel && selmon->sel->tags & 1 << i,
-				urg & 1 << i);
+			drw_rect(drw, x + w / 2 - 1, bh - chipinset - 4, 3, 3, 1, 0);
 		x += w;
 	}
 	w = TEXTW(m->ltsymbol);
@@ -1157,9 +1253,9 @@ drawbar(Monitor *m)
 	x = drw_text(drw, x, 0, w, bh, lrpad / 2, m->ltsymbol, 0);
 
 	/* Calculate available space for window title */
-	unsigned int title_space = m->ww - tw - stw - x;
+	unsigned int title_space = bw - tw - rw - x;
 	/* Limit title width to 15% of monitor width to preserve statusbar space */
-	unsigned int max_title_width = (m->ww * 15) / 100;
+	unsigned int max_title_width = (bw * 15) / 100;
 	if (title_space > max_title_width)
 		title_space = max_title_width;
 
@@ -1176,29 +1272,41 @@ drawbar(Monitor *m)
 		}
 		/* Fill remaining space with background */
 		drw_setscheme(drw, scheme[SchemeInfoNorm]);
-		drw_rect(drw, x + title_space, 0, m->ww - tw - stw - x - title_space, bh, 1, 1);
+		drw_rect(drw, x + title_space, 0, bw - tw - rw - x - title_space, bh, 1, 1);
 	} else {
 		/* No space for window title - fill middle area with background.
 		 * Width is "status_start - x"; the previous form omitted `- x`,
 		 * causing the fill to extend past the status start and paint
 		 * over the leftmost status segments (disk/memory). */
 		drw_setscheme(drw, scheme[SchemeInfoNorm]);
-		drw_rect(drw, x, 0, m->ww - tw - stw - x, bh, 1, 1);
+		drw_rect(drw, x, 0, bw - tw - rw - x, bh, 1, 1);
 	}
-	/* the 1px line under the bar */
-	drw_setscheme(drw, scheme[SchemeStatusBadgeOff]);
-	drw_rect(drw, 0, bh - 1, m->ww, 1, 1, 1);
+	/* the part of the bar under the tray and the clock */
+	drw_setscheme(drw, scheme[SchemeNorm]);
+	drw_rect(drw, bw - rw, 0, rw, bh, 1, 1);
 	if (stw && m != systraytomon(m)) {
-		/* paint the picture of the tray where the live tray appears on this monitor */
-		drw_setscheme(drw, scheme[SchemeNorm]);
-		drw_rect(drw, m->ww - stw, 0, stw, bh - 1, 1, 1);
+		/* paint the picture of the tray where the live tray appears on this monitor: a chip with the icons of the snapshot */
+		int th = bh - 2 * chipinset;
+
 		drw_setscheme(drw, scheme[SchemeStatusBadgeOff]);
-		drw_rect(drw, m->ww - stw, bh - 1, stw, 1, 1, 1);
-		XCopyArea(dpy, traysnap, drw->drawable, drw->gc, MAX(0, traysnapw - stw), 0,
-			MIN(traysnapw, stw), bh, m->ww - MIN(traysnapw, stw), 0);
-		stw = 0;
+		drw->chipinset = chipinset;
+		drw->chipradius = th / 2;
+		drw_text(drw, bw - rw, 0, stw, bh, 0, "", 0);
+		drw->chipinset = 0;
+		if (traysnapw > 2 * traypad)
+			XCopyArea(dpy, traysnap, drw->drawable, drw->gc, traypad, traypad, MIN(traysnapw, stw) - 2 * traypad,
+				th - 2 * traypad, bw - rw + traypad, chipinset + traypad);
 	}
-	drw_map(drw, m->barwin, 0, 0, m->ww - stw, bh);
+	if (cw) {
+		Fnt *textfonts = drw->fonts;
+
+		drw_setscheme(drw, scheme[SchemeStatusLow]);
+		if (clockfontset)
+			drw->fonts = clockfontset;
+		drw_text(drw, bw - cw, 0, cw, bh, clockpad, clocktext, 0);
+		drw->fonts = textfonts;
+	}
+	drw_map(drw, m->barwin, 0, 0, bw, bh);
 }
 
 void
@@ -1215,6 +1323,13 @@ drawbars(void)
 }
 
 /* A rectangle with rounded top corners. */
+/* width of the bar: the monitor minus the gap on both sides */
+int
+barwidth(Monitor *m)
+{
+	return m->ww - 2 * barsidepad;
+}
+
 static void
 notchshape(Drawable d, GC gc, int x, int y, int w, int h, int r)
 {
@@ -2322,10 +2437,8 @@ resize(Client *c, int x, int y, int w, int h, int interact)
 
 void
 resizebarwin(Monitor *m) {
-	unsigned int w = m->ww;
-	if (showsystray && m == systraytomon(m) && !systrayonleft)
-		w -= getsystraywidth();
-	XMoveResizeWindow(dpy, m->barwin, m->wx, m->by, w, bh);
+	/* the bar is as wide as the monitor minus the gaps; the tray window sits on top of its right end */
+	XMoveResizeWindow(dpy, m->barwin, m->wx + barsidepad, m->by, barwidth(m), bh);
 }
 
 void
@@ -2722,6 +2835,12 @@ setup(void)
 	if (!drw_fontset_create(drw, fonts, LENGTH(fonts)))
 		die("no fonts could be loaded.");
 	lrpad = drw->fonts->h;
+	{
+		Fnt *textfonts = drw->fonts;
+		dotfontset = drw_fontset_create(drw, dotfonts, LENGTH(dotfonts));
+		clockfontset = drw_fontset_create(drw, clockfonts, LENGTH(clockfonts));
+		drw->fonts = textfonts;
+	}
 	bh = barheight ? barheight : drw->fonts->h + 2;
 	updategeom();
 	/* init atoms */
@@ -3176,10 +3295,8 @@ updatebars(void)
 	for (m = mons; m; m = m->next) {
 		if (m->barwin)
 			continue;
-		w = m->ww;
-		if (showsystray && m == systraytomon(m))
-			w -= getsystraywidth();
-		m->barwin = XCreateWindow(dpy, root, m->wx, m->by, w, bh, 0, DefaultDepth(dpy, screen),
+		w = barwidth(m);
+		m->barwin = XCreateWindow(dpy, root, m->wx + barsidepad, m->by, w, bh, 0, DefaultDepth(dpy, screen),
 				CopyFromParent, DefaultVisual(dpy, screen),
 				CWOverrideRedirect|CWBackPixmap|CWEventMask, &wa);
 		XDefineCursor(dpy, m->barwin, cursor[CurNormal]->cursor);
@@ -3196,9 +3313,9 @@ updatebarpos(Monitor *m)
 	m->wy = m->my;
 	m->wh = m->mh;
 	if (m->showbar) {
-		m->wh -= bh;
-		m->by = m->topbar ? m->wy : m->wy + m->wh;
-		m->wy = m->topbar ? m->wy + bh : m->wy;
+		m->wh -= bh + barvertpad;
+		m->by = m->topbar ? m->wy + barvertpad : m->wy + m->wh;
+		m->wy = m->topbar ? m->wy + bh + barvertpad : m->wy;
 	} else
 		m->by = -bh;
 }
@@ -3413,7 +3530,9 @@ updatestatus(void)
 	if (!gettextprop(root, XA_WM_NAME, stext, sizeof(stext))) {
 		strcpy(stext, "dwm-"VERSION);
 		statusw = TEXTW(stext) - lrpad + 2;
+		clocktext[0] = '\0';
 	} else {
+		splitclock();
 		/* Calculate status bar width accounting for statuscmd bytes */
 		char *text, *s, ch;
 		statusw = 0;
@@ -3520,7 +3639,8 @@ updatesystray(void)
 	XWindowChanges wc;
 	Client *i;
 	Monitor *m = systraytomon(NULL);
-	unsigned int x = m->mx + m->mw;
+	unsigned int th = bh - 2 * chipinset; /* the tray is a chip inside the bar */
+	unsigned int x = m->mx + m->mw - barsidepad - clockwidth();
 	unsigned int sw = TEXTW(stext) - lrpad + systrayspacing;
 	unsigned int w = 1;
 
@@ -3534,7 +3654,7 @@ updatesystray(void)
 		/* init systray */
 		if (!(systray = (Systray *)calloc(1, sizeof(Systray))))
 			die("fatal: could not malloc() %u bytes\n", sizeof(Systray));
-		systray->win = XCreateSimpleWindow(dpy, root, x, m->by, w, bh, 0, 0, scheme[SchemeSel][ColBg].pixel);
+		systray->win = XCreateSimpleWindow(dpy, root, x, m->by + chipinset, w, th, 0, 0, scheme[SchemeSel][ColBg].pixel);
 		{
 			/* the same class as the bars, so a compositor can treat the tray like the bar (no rounded corners) */
 			XClassHint trayhint = { "dwm", "dwm" };
@@ -3542,7 +3662,7 @@ updatesystray(void)
 		}
 		wa.event_mask	     = ButtonPressMask | ExposureMask;
 		wa.override_redirect = True;
-		wa.background_pixel  = scheme[SchemeNorm][ColBg].pixel;
+		wa.background_pixel  = scheme[SchemeStatusBadgeOff][ColBg].pixel;
 		XSelectInput(dpy, systray->win, SubstructureNotifyMask);
 		XChangeProperty(dpy, systray->win, netatom[NetSystemTrayOrientation], XA_CARDINAL, 32,
 				PropModeReplace, (unsigned char *)&netatom[NetSystemTrayOrientationHorz], 1);
@@ -3561,21 +3681,21 @@ updatesystray(void)
 		}
 	}
 	for (w = 0, i = systray->icons; i; i = i->next) {
-		/* make sure the background color stays the same */
-		wa.background_pixel  = scheme[SchemeNorm][ColBg].pixel;
+		/* make sure the background color stays the same: the colour of a chip */
+		wa.background_pixel  = scheme[SchemeStatusBadgeOff][ColBg].pixel;
 		XChangeWindowAttributes(dpy, i->win, CWBackPixel, &wa);
 		XMapRaised(dpy, i->win);
 		w += systrayspacing;
 		i->x = w;
-		XMoveResizeWindow(dpy, i->win, i->x, (bh - i->h) / 2, i->w, i->h);
+		XMoveResizeWindow(dpy, i->win, i->x, (th - i->h) / 2, i->w, i->h);
 		w += i->w;
 		if (i->mon != m)
 			i->mon = m;
 	}
 	w = w ? w + systrayspacing : 1;
 	x -= w;
-	XMoveResizeWindow(dpy, systray->win, x, m->by, w, bh);
-	wc.x = x; wc.y = m->by; wc.width = w; wc.height = bh;
+	XMoveResizeWindow(dpy, systray->win, x, m->by + chipinset, w, th);
+	wc.x = x; wc.y = m->by + chipinset; wc.width = w; wc.height = th;
 	wc.stack_mode = Above; wc.sibling = m->barwin;
 	XConfigureWindow(dpy, systray->win, CWX|CWY|CWWidth|CWHeight|CWSibling|CWStackMode, &wc);
 	XMapWindow(dpy, systray->win);
@@ -3585,10 +3705,8 @@ updatesystray(void)
 		traymoved = traynow();
 	}
 	/* redraw background */
-	XSetForeground(dpy, drw->gc, scheme[SchemeNorm][ColBg].pixel);
-	XFillRectangle(dpy, systray->win, drw->gc, 0, 0, w, bh);
 	XSetForeground(dpy, drw->gc, scheme[SchemeStatusBadgeOff][ColBg].pixel);
-	XFillRectangle(dpy, systray->win, drw->gc, 0, bh - 1, w, 1);
+	XFillRectangle(dpy, systray->win, drw->gc, 0, 0, w, th);
 	XSync(dpy, False);
 }
 
@@ -3639,9 +3757,9 @@ traysnapshot(void)
 		if (found && !covered) {
 			if (traysnap)
 				XFreePixmap(dpy, traysnap);
-			traysnap = XCreatePixmap(dpy, root, ta.width, bh, DefaultDepth(dpy, screen));
+			traysnap = XCreatePixmap(dpy, root, ta.width, ta.height, DefaultDepth(dpy, screen));
 			gc = XCreateGC(dpy, root, GCSubwindowMode|GCGraphicsExposures, &gcv);
-			XCopyArea(dpy, root, traysnap, gc, ta.x, ta.y, ta.width, bh, 0, 0);
+			XCopyArea(dpy, root, traysnap, gc, ta.x, ta.y, ta.width, ta.height, 0, 0);
 			XFreeGC(dpy, gc);
 			traysnapw = ta.width;
 		}

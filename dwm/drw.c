@@ -126,6 +126,11 @@ xfont_create(Drw *drw, const char *fontname, FcPattern *fontpattern)
 	font->xfont = xfont;
 	font->pattern = pattern;
 	font->h = xfont->ascent + xfont->descent;
+	{
+		XGlyphInfo ext;
+		XftTextExtentsUtf8(drw->dpy, xfont, (const FcChar8 *)"H", 1, &ext);
+		font->capheight = ext.y > 0 ? ext.y : xfont->ascent;
+	}
 	font->dpy = drw->dpy;
 
 	return font;
@@ -385,7 +390,8 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 		if (utf8strlen) {
 			if (render) {
 				/* share the primary font's baseline, so fallback glyphs (icons) line up with the text */
-				ty = y + (h - drw->fonts->h) / 2 + drw->fonts->xfont->ascent;
+				/* centre the capital height of the first font, not its box, so text sits in the middle of a chip */
+				ty = y + (h + drw->fonts->capheight + 1) / 2;
 				XftDrawStringUtf8(d, &drw->scheme[invert ? ColBg : ColFg],
 				                  usedfont->xfont, x, ty, (XftChar8 *)utf8str, utf8strlen);
 			}
