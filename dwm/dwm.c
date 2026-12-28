@@ -1355,63 +1355,32 @@ barwidth(Monitor *m)
 	return m->ww - 2 * barsidepad;
 }
 
-static void
-notchshape(Drawable d, GC gc, int x, int y, int w, int h, int r)
-{
-	XFillRectangle(dpy, d, gc, x + r, y, w - 2 * r, h);
-	XFillRectangle(dpy, d, gc, x, y + r, w, h - r);
-	XFillArc(dpy, d, gc, x, y, 2 * r, 2 * r, 0, 360 * 64);
-	XFillArc(dpy, d, gc, x + w - 2 * r - 1, y, 2 * r, 2 * r, 0, 360 * 64);
-}
-
-/* A small notch on the bottom edge of the selected monitor: a red tab with rounded top
- * corners, high enough to overlap the bottom of the windows. picom gives it a shadow (class dwm-notch). It
- * shows only with more than one monitor, and it is raised every time so it stays above a fullscreen window. */
+/* A small notch on the bottom edge of the selected monitor: a red tab. The window is taller than what shows and
+ * reaches below the monitor, so only its top corners are visible; picom rounds the corners antialiased (class
+ * dwm-notch, see corner-radius-rules). It shows only with more than one monitor, and it is raised every time so
+ * it stays above a fullscreen window. */
 void
 updatenotches(void)
 {
-	static Clr fill, edge;
+	static Clr fill;
 	Monitor *m;
 	XSetWindowAttributes wa = { .override_redirect = True, .background_pixel = 0 };
 	XClassHint ch = {"dwm-notch", "dwm-notch"};
-	const int nw = 160, nh = 9, outline = 0, radius = 5;
+	const int nw = 160, nh = 9, hidden = 12;
 
-	if (!fill.pixel) {
+	if (!fill.pixel)
 		drw_clr_create(drw, &fill, "#D71921");
-		drw_clr_create(drw, &edge, "#101010");
-	}
 	for (m = mons; m; m = m->next) {
 		if (!m->notchwin) {
-			Pixmap mask;
-			GC mgc;
-
-			wa.background_pixel = edge.pixel;
-			m->notchwin = XCreateWindow(dpy, root, m->mx, m->my + m->mh - nh, nw, nh, 0,
+			wa.background_pixel = fill.pixel;
+			m->notchwin = XCreateWindow(dpy, root, m->mx, m->my + m->mh - nh, nw, nh + hidden, 0,
 					DefaultDepth(dpy, screen), CopyFromParent, DefaultVisual(dpy, screen),
 					CWOverrideRedirect|CWBackPixel, &wa);
 			XSetClassHint(dpy, m->notchwin, &ch);
-			/* the window shape: only the top corners are round */
-			mask = XCreatePixmap(dpy, root, nw, nh, 1);
-			mgc = XCreateGC(dpy, mask, 0, NULL);
-			XSetForeground(dpy, mgc, 0);
-			XFillRectangle(dpy, mask, mgc, 0, 0, nw, nh);
-			XSetForeground(dpy, mgc, 1);
-			notchshape(mask, mgc, 0, 0, nw, nh, radius);
-			XShapeCombineMask(dpy, m->notchwin, ShapeBounding, 0, 0, mask, ShapeSet);
-			XFreeGC(dpy, mgc);
-			XFreePixmap(dpy, mask);
 		}
 		if (m == selmon && mons->next) {
-			GC gc = XCreateGC(dpy, m->notchwin, 0, NULL);
-
-			XMoveResizeWindow(dpy, m->notchwin, m->mx + (m->mw - nw) / 2, m->my + m->mh - nh, nw, nh);
+			XMoveResizeWindow(dpy, m->notchwin, m->mx + (m->mw - nw) / 2, m->my + m->mh - nh, nw, nh + hidden);
 			XMapRaised(dpy, m->notchwin);
-			/* the outline is the window background, the fill goes inside it: open at the bottom */
-			XSetForeground(dpy, gc, edge.pixel);
-			XFillRectangle(dpy, m->notchwin, gc, 0, 0, nw, nh);
-			XSetForeground(dpy, gc, fill.pixel);
-			notchshape(m->notchwin, gc, outline, outline, nw - 2 * outline, nh - outline, radius - outline);
-			XFreeGC(dpy, gc);
 		} else
 			XUnmapWindow(dpy, m->notchwin);
 	}
