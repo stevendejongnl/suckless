@@ -108,6 +108,20 @@ To check the bar without touching the session, build a copy of `dwm/` in a scrat
 
 `drw_text` puts all glyphs on the baseline of the first font, so the Nerd Font icons line up with the text.
 
+### Launcher
+
+`Mod+Space` opens `nothing-launcher apps` and `Mod+Alt+Space` opens `nothing-launcher windows`. It is a full screen GTK3 window (`~/.local/bin/nothing-launcher`, source in the `arch-config` repo under `dotfiles/.local/bin`) on the monitor of the pointer. The window has no frame (override redirect), so dwm does not manage it, and it grabs the keyboard. The left side holds a large dot-matrix query, the time and the battery. The right side lists numbered results with a red selected pill.
+
+| Key                  | Action                                  |
+|----------------------|-----------------------------------------|
+| Up, Down, Ctrl+p/n   | Move the selection                      |
+| Tab, Shift+Tab       | Change mode: APPS, WINDOWS, RUN         |
+| Enter                | Open (a window mode entry focuses it with `_DWM_FOCUS_CLIENT`) |
+| Alt+1 to Alt+9       | Open that row                           |
+| Esc                  | Close                                   |
+
+Apps used more often rank higher (counts in `~/.local/state/nothing-launcher.json`). `rofi-rbw` (`Mod+Ctrl+Shift+Space`) still uses the rofi theme in `~/.config/rofi/config.rasi`.
+
 ### Nothing look
 
 The bar follows the Nothing OS style: near black, white ink, one red (`#D71921`) for the live or critical thing.

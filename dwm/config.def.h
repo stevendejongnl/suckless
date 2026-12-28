@@ -242,10 +242,10 @@ static const Key keys[] = {
 	// Spawn applications
 	// Open application launcher
 	{ MODKEY,			XK_p,		spawn,		{.v = dmenucmd } },
-	// Open rofi app launcher
-	{ MODKEY,			XK_space,	spawn,		SHCMD("rofi -show drun") },
-	// Switch windows with rofi
-	{ MODKEY|Mod1Mask,		XK_space,	spawn,		SHCMD("rofi -show window") },
+	// Open the Nothing launcher (apps)
+	{ MODKEY,			XK_space,	spawn,		SHCMD("nothing-launcher apps") },
+	// Switch windows with the Nothing launcher
+	{ MODKEY|Mod1Mask,		XK_space,	spawn,		SHCMD("nothing-launcher windows") },
 	// Open terminal
 	{ MODKEY,			XK_Return,	focusorspawn,	{.v = termcmd } },
 	// Open terminal in new window
