@@ -303,6 +303,7 @@ static void tagmon(const Arg *arg);
 static void tile(Monitor *m);
 static void togglebar(const Arg *arg);
 static void togglefloating(const Arg *arg);
+static void retileatposition(Client *c);
 static void togglescratch(const Arg *arg);
 static void sigstatusbar(const Arg *arg);
 static void toggletag(const Arg *arg);
@@ -3089,6 +3090,46 @@ togglebar(const Arg *arg)
 	arrange(selmon);
 }
 
+/* A floating window that goes back to tiling takes the place of the tiled window it was dropped on (the one that
+ * holds the centre of the floating window, else the nearest one). With that you swap windows left and right, or
+ * top and bottom: drag one over the other and put it back in the tiling. */
+void
+retileatposition(Client *c)
+{
+	Client *t, *target = NULL, **tc;
+	long dist, best = 0;
+	int cx = c->x + WIDTH(c) / 2, cy = c->y + HEIGHT(c) / 2, before = 0;
+
+	for (t = c->mon->clients; t; t = t->next) {
+		long dx, dy;
+
+		if (t == c || t->isfloating || !ISVISIBLE(t))
+			continue;
+		dx = cx < t->x ? t->x - cx : cx > t->x + WIDTH(t) ? cx - t->x - WIDTH(t) : 0;
+		dy = cy < t->y ? t->y - cy : cy > t->y + HEIGHT(t) ? cy - t->y - HEIGHT(t) : 0;
+		dist = dx * dx + dy * dy;
+		if (!target || dist < best) {
+			target = t;
+			best = dist;
+		}
+	}
+	if (!target)
+		return;
+	for (t = c->mon->clients; t && t != target; t = t->next)
+		if (t == c)
+			before = 1; /* c is ahead of the target in the list: it takes the slot after it */
+	detach(c);
+	if (before) {
+		c->next = target->next;
+		target->next = c;
+	} else {
+		for (tc = &c->mon->clients; *tc != target; tc = &(*tc)->next)
+			;
+		c->next = target;
+		*tc = c;
+	}
+}
+
 void
 togglefloating(const Arg *arg)
 {
@@ -3096,6 +3137,8 @@ togglefloating(const Arg *arg)
 		return;
 	if (selmon->sel->isfullscreen) /* no support for fullscreen windows */
 		return;
+	if (selmon->sel->isfloating && !selmon->sel->isfixed)
+		retileatposition(selmon->sel);
 	selmon->sel->isfloating = !selmon->sel->isfloating || selmon->sel->isfixed;
 	if (selmon->sel->isfloating)
 		resize(selmon->sel, selmon->sel->x, selmon->sel->y,
