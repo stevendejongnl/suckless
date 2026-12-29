@@ -102,6 +102,8 @@ Every item after the update count is a **chip**: a rounded box inset from the to
 
 Keep `SchemeStatusBadgeMedium`, `SchemeStatusBadgeHigh` and `SchemeStatusBadgeSel` last in the scheme enum, in this order, because `0x02`-`0x04` are mapped by offset. `statusbar.sh` turns the badge of the chip whose popup tab is open to `0x04`: the popup writes its tab name to `$XDG_RUNTIME_DIR/dwm-popup-tab`.
 
+Chips are grouped by category. `statusbar.sh` joins the items of a category into one chip with a thin divider between them (`group()`): work (Claude, Keito), network (wifi, VPN, drive time home), sound (volume, bell). The chip takes the colour of its most urgent item. dwm draws the box once and a divider (`col_chip_divider`) at every click byte inside the chip (`chipgroupwidth`, `inpill`). An item without a click byte gets `0x1b`, which `click.sh` ignores. The clock must stay last in the status text, because dwm cuts the text at the clock.
+
 The Keito chip is green at first, yellow after 2h and orange after 4h. The Claude chip is grey below 60%, yellow from 60%, orange from 80% and red from 95%. The update count is a chip when 5 or more updates wait: yellow, orange from 20, red from 50.
 
 To check the bar without touching the session, build a copy of `dwm/` in a scratch directory, run it on `Xephyr` with a fake `HOME` (so autostart and the window memory file stay untouched), set the text with `xsetroot -name "$(~/.dwm/statusbar/statusbar.sh)"` and crop the top 30px with `import`.

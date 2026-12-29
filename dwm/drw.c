@@ -346,7 +346,9 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 		w = invert ? invert : ~invert;
 	} else {
 		XSetForeground(drw->dpy, drw->gc, drw->scheme[invert ? ColFg : ColBg].pixel);
-		if (drw->chipinset)
+		if (drw->nofill)
+			;
+		else if (drw->chipinset)
 			fillround(drw, x, y + drw->chipinset, w, h - 2 * drw->chipinset, drw->chipradius, invert ? ColFg : ColBg);
 		else
 			XFillRectangle(drw->dpy, drw->drawable, drw->gc, x, y, w, h);
@@ -525,6 +527,16 @@ drw_map(Drw *drw, Window win, int x, int y, unsigned int w, unsigned int h)
 
 	XCopyArea(drw->dpy, drw->drawable, win, drw->gc, x, y, w, h, x, y);
 	XSync(drw->dpy, False);
+}
+
+/* a rounded chip box of the colour of the current scheme, as tall as the bar minus the inset */
+void
+drw_chipfill(Drw *drw, int x, int y, unsigned int w, unsigned int h)
+{
+	if (!drw || !drw->scheme)
+		return;
+	XSetForeground(drw->dpy, drw->gc, drw->scheme[ColBg].pixel);
+	fillround(drw, x, y + drw->chipinset, w, h - 2 * drw->chipinset, drw->chipradius, ColBg);
 }
 
 unsigned int

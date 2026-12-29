@@ -26,6 +26,7 @@ static const char *systrayignore[] = {
 /* status bar chips (colour escapes 0x02-0x05, 0x0D, 0x0E): a rounded box inset from the top and bottom of the bar */
 static const int barheight	    = 34;	/* 0 means the font height plus 2 */
 static const int chipinset	    = 4;	/* pixels above and below the chip */
+static const char col_chip_divider[] = "#3a3a3a"; /* thin line between the items of one grouped chip */
 static const int chipradius	    = 13;	/* corner radius, 0 means square */
 static const int barsidepad	    = 8; 	/* the bar floats: gap left and right of it */
 static const int barvertpad	    = 8;	/* the bar floats: gap above it */

@@ -410,6 +410,27 @@ struct Pertag {
 };
 
 static unsigned int scratchtag = 1 << LENGTH(tags);
+static Clr dividerclr; /* line between the items of one grouped chip */
+
+/* Width of the chip that starts at p, as one text: the text up to the next colour escape without the
+ * click bytes. *clicks gets the number of click bytes inside, more than 0 means several items in one chip. */
+static int
+chipgroupwidth(const char *p, int *clicks)
+{
+	char buf[1024];
+	size_t n = 0;
+
+	*clicks = 0;
+	for (; *p && !((unsigned char)*p >= 0x01 && (unsigned char)*p <= 0x0E) && n < sizeof(buf) - 1; p++) {
+		if ((unsigned char)*p >= 0x10 && (unsigned char)*p <= 0x1f) {
+			(*clicks)++;
+			continue;
+		}
+		buf[n++] = *p;
+	}
+	buf[n] = '\0';
+	return drw_fontset_getwidth(drw, buf);
+}
 
 /* compile-time check if all tags fit into an unsigned int bit array. */
 struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
@@ -1146,6 +1167,8 @@ drawbar(Monitor *m)
 		unsigned int seg_lpad;
 
 		int firstchip;
+		int inpill = 0; /* the chip has several items: its box is drawn once, the items only add text and a divider */
+		int pillclicks;
 		int chip = 0; /* the current scheme is a chip: a rounded box inset from the bar edges, as wide as its text */
 
 		drw_setscheme(drw, scheme[SchemeStatusNorm]); /* default color */
@@ -1164,14 +1187,17 @@ drawbar(Monitor *m)
 				/* Draw text segment up to this point */
 				if (tp < ts) {
 					seg_lpad = first_drawn && !firstchip ? (lrpad / 2 - 2) : 0;
-					drw->chipinset = chip ? chipinset : 0;
+					drw->chipinset = chip && !inpill ? chipinset : 0;
 					drw->chipradius = chipradius;
+					drw->nofill = inpill;
 					drw_text(drw, bw - tw + tx - rw, 0,
 						chip ? drw_fontset_getwidth(drw, tp) + seg_lpad : tw - tx, bh, seg_lpad, tp, 0);
 					drw->chipinset = 0;
+					drw->nofill = 0;
 					tx += TEXTW(tp) - lrpad + seg_lpad;
 					first_drawn = 0;
 				}
+				inpill = 0;
 
 				*ts = ctmp; /* restore character */
 
@@ -1194,6 +1220,17 @@ drawbar(Monitor *m)
 					drw_setscheme(drw, scheme[SchemeStatusNorm + (ctmp - 0x07)]);
 					chip = ctmp >= 0x0D; /* the green and grey chip */
 				}
+				if (chip) {
+					/* several items in one chip: draw the box once over the whole width */
+					int pw = chipgroupwidth(ts + 1, &pillclicks);
+					if (pillclicks > 0) {
+						drw->chipinset = chipinset;
+						drw->chipradius = chipradius;
+						drw_chipfill(drw, bw - tw + tx - rw, 0, pw, bh);
+						drw->chipinset = 0;
+						inpill = 1;
+					}
+				}
 
 				tp = ++ts; /* move text pointer past escape code */
 				continue;
@@ -1207,9 +1244,17 @@ drawbar(Monitor *m)
 				/* Draw text segment up to this point */
 				if (tp < ts) {
 					seg_lpad = first_drawn && !firstchip ? (lrpad / 2 - 2) : 0;
-					drw_text(drw, bw - tw + tx - rw, 0, tw - tx, bh, seg_lpad, tp, 0);
+					drw->nofill = inpill;
+					drw_text(drw, bw - tw + tx - rw, 0,
+						inpill ? drw_fontset_getwidth(drw, tp) + seg_lpad : tw - tx, bh, seg_lpad, tp, 0);
+					drw->nofill = 0;
 					tx += TEXTW(tp) - lrpad + seg_lpad;
 					first_drawn = 0;
+					if (inpill) {
+						/* the line between this item and the next one of the same chip */
+						XSetForeground(dpy, drw->gc, dividerclr.pixel);
+						XFillRectangle(dpy, drw->drawable, drw->gc, bw - tw + tx - rw, chipinset + 7, 1, bh - 2 * chipinset - 14);
+					}
 				}
 
 				*ts = ctmp; /* restore character */
@@ -1221,11 +1266,13 @@ drawbar(Monitor *m)
 				/* Draw final segment */
 				if (tp < ts) {
 					seg_lpad = first_drawn && !firstchip ? (lrpad / 2 - 2) : 0;
-					drw->chipinset = chip ? chipinset : 0;
+					drw->chipinset = chip && !inpill ? chipinset : 0;
 					drw->chipradius = chipradius;
+					drw->nofill = inpill;
 					drw_text(drw, bw - tw + tx - rw, 0,
 						chip ? drw_fontset_getwidth(drw, tp) + seg_lpad : tw - tx, bh, seg_lpad, tp, 0);
 					drw->chipinset = 0;
+					drw->nofill = 0;
 				}
 				break;
 			}
@@ -2872,6 +2919,7 @@ setup(void)
 	scheme = ecalloc(LENGTH(colors), sizeof(Clr *));
 	for (i = 0; i < LENGTH(colors); i++)
 		scheme[i] = drw_scm_create(drw, colors[i], 3);
+	drw_clr_create(drw, &dividerclr, col_chip_divider);
 	/* init system tray */
 	updatesystray();
 	/* init bars */

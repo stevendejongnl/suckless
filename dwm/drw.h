@@ -26,6 +26,7 @@ typedef struct {
 	Clr *scheme;
 	Fnt *fonts;
 	int inkcentre; /* drw_text centres the ink of the text vertically instead of the cap height, for icons */
+	int nofill; /* drw_text draws only the text, the background is already there (chip made of several segments) */
 	int chipinset, chipradius; /* drw_text fills a rounded box inset from top and bottom when chipinset is set */
 } Drw;
 
@@ -43,6 +44,7 @@ void drw_font_getexts(Fnt *font, const char *text, unsigned int len, unsigned in
 
 /* Colorscheme abstraction */
 void drw_clr_create(Drw *drw, Clr *dest, const char *clrname);
+void drw_chipfill(Drw *drw, int x, int y, unsigned int w, unsigned int h);
 void drw_clr_free(Drw *drw, Clr *c);
 Clr *drw_scm_create(Drw *drw, const char *clrnames[], size_t clrcount);
 void drw_scm_free(Drw *drw, Clr *scm, size_t clrcount);
