@@ -1427,7 +1427,15 @@ updatenotches(void)
 			XSetClassHint(dpy, m->notchwin, &ch);
 		}
 		if (m == selmon && mons->next) {
-			XMoveResizeWindow(dpy, m->notchwin, m->mx + (m->mw - nw) / 2, m->my + m->mh - nh, nw, nh + hidden);
+			XRectangle clip = { 0, 0, nw, nh + hidden };
+			int nx = m->mx + (m->mw - nw) / 2, ny = m->my + m->mh - nh;
+
+			/* the hidden part must not show: when it lies inside the screen (a monitor or the gap below
+			 * this one), clip the window to the visible part */
+			if (ny + nh < DisplayHeight(dpy, screen))
+				clip.height = nh;
+			XShapeCombineRectangles(dpy, m->notchwin, ShapeBounding, 0, 0, &clip, 1, ShapeSet, Unsorted);
+			XMoveResizeWindow(dpy, m->notchwin, nx, ny, nw, nh + hidden);
 			XMapRaised(dpy, m->notchwin);
 		} else
 			XUnmapWindow(dpy, m->notchwin);
