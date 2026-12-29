@@ -84,7 +84,7 @@ The date, Keito and Claude segments are chips (a background colour) that sit nex
 
 - **Keito tab**: hours logged today against 8 hours, a timeline of the day, the running timer (Stop) and today's entries (the play button restarts one).
 - **Claude tab**: a card per account (work `CS`, personal `PH`) with rings for the 5 hour and weekly window, reset times, pace and extra-usage credits. The data is the cache of `claude-usage-collect`, the same file the Claude Code status line reads. The Claude chips show the worse of the two windows, grey below 60%, yellow from 60%, orange from 80%, and grey when the data is stale.
-- **Calendar tab**: today's meetings from Google Calendar on a timeline and as a list, with a Join button for the Google Meet link. It runs `popup/calendar_fetch.py` through `uv` and reuses the OAuth token of the gcal skill. The result is cached for two minutes in `$XDG_RUNTIME_DIR/dwm-calendar.json`.
+- **Calendar tab**: today's meetings from Google Calendar on a timeline and as a list, with a Join button for every meeting with a Google Meet link. It runs `popup/calendar_fetch.py` through `uv` and reuses the OAuth token of the gcal skill. The result is cached for two minutes in `$XDG_RUNTIME_DIR/dwm-calendar.json`.
 - **Notifications tab**: the dunst history as cards grouped by day (app tile, title, body, age), with dismiss, Clear all and a do-not-disturb switch. `Mod+n` opens this tab (`notifcmd` in `config.def.h`), and pressing it again closes it. Without a click position (a key press) the drawer opens on the monitor of the focused window. The bell chip after the Keito chip counts the notifications that were not seen yet: the tab writes the highest id it showed to `$XDG_RUNTIME_DIR/dwm-notifications-seen`. The chip is yellow while something is new and grey otherwise, and the bell is crossed while dunst is paused.
 - A tab only appears when its data exists on the machine (Keito `.env`, Claude cache, gcal credentials).
 - To check the layout without opening the popup: `dwm-popup.py png <dir> [tab ...]` writes a PNG per tab. Run it on `Xvfb` to keep it off the screen.
@@ -100,7 +100,7 @@ Every item after the update count is a **chip**: a rounded box inset from the to
 | `0x0D` | green (`SchemeStatusBadgeOn`)                |
 | `0x0E` | grey (`SchemeStatusBadgeOff`)                |
 
-Keep `SchemeStatusBadgeMedium`, `SchemeStatusBadgeHigh` and `SchemeStatusBadgeSel` last in the scheme enum, in this order, because `0x02`-`0x04` are mapped by offset. `statusbar.sh` turns the badge of the chip whose popup tab is open to `0x04`: the popup writes its tab name to `$XDG_RUNTIME_DIR/dwm-popup-tab`.
+Keep `SchemeStatusBadgeMedium`, `SchemeStatusBadgeHigh` and `SchemeStatusBadgeSel` last in the scheme enum, in this order, because `0x02`-`0x04` are mapped by offset. The chip of the open drawer tab is not highlighted (`0x04` stays free). The drawer writes its tab name to `$XDG_RUNTIME_DIR/dwm-popup-tab`.
 
 Chips are grouped by category. `statusbar.sh` joins the items of a category into one chip with a thin divider between them (`group()`): work (Claude, Keito), network (wifi, VPN, drive time home), sound (volume, bell). The chip takes the colour of its most urgent item. dwm draws the box once and a divider (`col_chip_divider`) at every click byte inside the chip (`chipgroupwidth`, `inpill`). An item without a click byte gets `0x1b`, which `click.sh` ignores. The clock must stay last in the status text, because dwm cuts the text at the clock.
 
